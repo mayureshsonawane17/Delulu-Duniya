@@ -1,0 +1,19 @@
+{
+  "name": "delulu-duniya",
+  "version": "1.0.0",
+  "description": "DELULU DUNIYA — NO CAP: 100% COOKED — Open-World Multiplayer 3D Browser Game",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/start-dev.js",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd delulu-duniya-phase1 && npm run dev",
+    "build": "cd delulu-duniya-phase1 && npm run build",
+    "build:character": "/Applications/Blender.app/Contents/MacOS/Blender -b -P build_delulu_player.py/build_delulu_player.py",
+    "test": "node scripts/test-multiplayer-e2e.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "ws": "^8.23.0"
+  }
+}

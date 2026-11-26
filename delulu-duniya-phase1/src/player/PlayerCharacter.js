@@ -93,6 +93,7 @@ export class PlayerCharacter {
     this.materials = materials;
     this.source = 'glb';
     this.setFirstPersonView(this.firstPerson);
+    if (this.customization) this.setCustomization(this.customization);
 
     if (clips.length === 0) {
       console.warn('[character] player.glb has no animations; the model will not animate.');
@@ -123,6 +124,29 @@ export class PlayerCharacter {
       m.colorWrite = !on;
       m.depthWrite = !on;
     }
+  }
+
+  /**
+   * Apply outfit and appearance customization to character materials.
+   * @param {{ hoodieColor?: string|number, accentColor?: string|number, pantsColor?: string|number, sneakerColor?: string|number, hairColor?: string|number, skinColor?: string|number }} options
+   */
+  setCustomization(options = {}) {
+    this.customization = { ...(this.customization || {}), ...options };
+    if (!this.model) return;
+    this.model.traverse((o) => {
+      if (!o.isMesh) return;
+      const list = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of list) {
+        if (!m || !m.color) continue;
+        const name = (m.name || '').toLowerCase();
+        if (options.hoodieColor != null && (name.includes('hoodie_main') || name.includes('hoodie'))) m.color.set(options.hoodieColor);
+        if (options.accentColor != null && (name.includes('accent') || name.includes('hoodie_accent'))) m.color.set(options.accentColor);
+        if (options.pantsColor != null && name.includes('pants')) m.color.set(options.pantsColor);
+        if (options.sneakerColor != null && name.includes('sneaker_upper')) m.color.set(options.sneakerColor);
+        if (options.hairColor != null && name.includes('hair')) m.color.set(options.hairColor);
+        if (options.skinColor != null && name.includes('skin')) m.color.set(options.skinColor);
+      }
+    });
   }
 
   dispose() {
