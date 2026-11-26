@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#101820" />
+  <title>DELULU DUNIYA — NO CAP: 100% COOKED</title>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="loading" class="loading">
+    <div class="loading-mark">DD</div>
+    <div class="loading-title">DELULU DUNIYA</div>
+    <div class="loading-sub">NO CAP: 100% COOKED</div>
+    <div class="loading-bar"><span></span></div>
+    <div class="loading-note">Building your city...</div>
+  </div>
+
+  <div id="hud" class="hud hidden">
+    <div class="brand">
+      <div class="brand-icon">DD</div>
+      <div><strong>DELULU DUNIYA</strong><small>NO CAP: 100% COOKED</small></div>
+    </div>
+    <div class="top-right">
+      <div class="status-pill"><span class="live-dot"></span> LOCAL BUILD</div>
+      <button id="settingsButton" class="icon-button" title="Settings">⚙</button>
+    </div>
+    <div class="player-card">
+      <div class="avatar">P1</div>
+      <div><strong>PLAYER ONE</strong><small>LEVEL 01 · CITY EXPLORER</small></div>
+    </div>
+    <div class="help-card">
+      <div class="help-title">HOW TO PLAY</div>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <span>Move</span></div>
+      <div><kbd>SHIFT</kbd> <span>Sprint</span></div>
+      <div><kbd>SPACE</kbd> <span>Jump</span></div>
+      <div><kbd>V</kbd> <span>Switch camera</span></div>
+      <div><kbd>ESC</kbd> <span>Release mouse</span></div>
+    </div>
+    <div class="bottom-center">
+      <div class="mode-label" id="cameraLabel">THIRD-PERSON VIEW</div>
+      <div class="crosshair" id="crosshair"></div>
+      <div class="bottom-hint" id="bottomHint">Click the world to capture mouse · Explore the city</div>
+    </div>
+    <div class="mini-map">
+      <div class="map-label">CITY DISTRICT</div>
+      <div class="map-grid">
+        <div class="map-road map-road-h"></div><div class="map-road map-road-v"></div>
+        <div class="map-dot"></div><div class="map-player"></div>
+      </div>
+      <small>OPEN WORLD · PROTOTYPE</small>
+    </div>
+  </div>
+
+  <div id="settings" class="settings-backdrop hidden">
+    <section class="settings-panel">
+      <div class="settings-head">
+        <div><span class="eyebrow">GAME SETTINGS</span><h2>Controls & display</h2></div>
+        <button id="closeSettings" class="icon-button">✕</button>
+      </div>
+      <div class="setting-row">
+        <div><strong>Camera mode</strong><small>Switch between first and third person</small></div>
+        <button id="cameraToggle" class="setting-action">THIRD PERSON</button>
+      </div>
+      <div class="setting-row">
+        <div><strong>Graphics quality</strong><small>Balanced preset for browser performance</small></div>
+        <span class="quality-tag">BALANCED</span>
+      </div>
+      <div class="setting-row">
+        <div><strong>Mouse sensitivity</strong><small>Camera look speed</small></div>
+        <input id="sensitivity" type="range" min="0.3" max="2" step="0.1" value="1" />
+      </div>
+      <h3>Custom key bindings</h3>
+      <p class="settings-description">Choose a control, then press the key you want to assign. Avoid assigning the same key twice.</p>
+      <div id="keybinds" class="keybind-list"></div>
+      <div class="settings-foot">
+        <button id="resetKeys" class="secondary-button">Reset defaults</button>
+        <button id="doneSettings" class="primary-button">Done</button>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
