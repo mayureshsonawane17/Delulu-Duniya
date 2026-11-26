@@ -55,6 +55,44 @@ export const VEHICLE_CONFIGS = {
     trackWidth: 2.0,
     bodyColor: 0x2b2d42,
   },
+  motorcycle: {
+    name: 'Cyber Phantom 1200',
+    isMotorcycle: true,
+    topSpeed: 32.0,
+    reverseSpeed: 5.0,
+    acceleration: 24.0,
+    brakeDecel: 28.0,
+    friction: 3.2,
+    maxSteer: 0.70,
+    turnSharpness: 4.8,
+    bodyDimensions: [2.2, 0.65, 0.55],
+    cabinDimensions: [0.9, 0.45, 0.45],
+    cabinOffset: [0.0, 0.6, 0],
+    wheelRadius: 0.38,
+    wheelWidth: 0.16,
+    wheelBase: 1.55,
+    trackWidth: 0.0,
+    bodyColor: 0x00f5d4,
+  },
+  hatchback: {
+    name: 'Delulu City Turbo Hatch',
+    isMotorcycle: false,
+    topSpeed: 21.0,
+    reverseSpeed: 7.0,
+    acceleration: 15.0,
+    brakeDecel: 22.0,
+    friction: 3.6,
+    maxSteer: 0.60,
+    turnSharpness: 3.6,
+    bodyDimensions: [3.8, 0.82, 1.8],
+    cabinDimensions: [2.3, 0.8, 1.6],
+    cabinOffset: [-0.15, 0.95, 0],
+    wheelRadius: 0.38,
+    wheelWidth: 0.26,
+    wheelBase: 2.3,
+    trackWidth: 1.75,
+    bodyColor: 0xffe600,
+  },
 };
 
 export class Vehicle {
@@ -134,15 +172,40 @@ export class Vehicle {
       this.root.add(spoiler);
     }
 
-    // Wheels (4 wheels)
+    // Hatchback extras: Roof spoiler
+    if (this.type === 'hatchback') {
+      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.06, 1.5), darkMat);
+      spoiler.position.set(-cfg.bodyDimensions[0] * 0.42, bodyMesh.position.y + 1.25, 0);
+      spoiler.castShadow = true;
+      this.root.add(spoiler);
+    }
+
+    // Motorcycle extras: Handlebars & Exhaust
+    if (this.config.isMotorcycle) {
+      const handlebar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.06, 0.85), darkMat);
+      handlebar.position.set(cfg.bodyDimensions[0] * 0.25, bodyMesh.position.y + 0.72, 0);
+      this.root.add(handlebar);
+
+      const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.1, 8), darkMat);
+      exhaust.rotation.z = Math.PI / 2;
+      exhaust.position.set(-cfg.bodyDimensions[0] * 0.35, bodyMesh.position.y - 0.05, 0.3);
+      this.root.add(exhaust);
+    }
+
+    // Wheels
     const halfBase = cfg.wheelBase / 2;
     const halfTrack = cfg.trackWidth / 2;
-    const wheelPositions = [
-      { x: halfBase, z: -halfTrack, isFront: true },  // Front Left
-      { x: halfBase, z: halfTrack, isFront: true },   // Front Right
-      { x: -halfBase, z: -halfTrack, isFront: false },// Rear Left
-      { x: -halfBase, z: halfTrack, isFront: false }, // Rear Right
-    ];
+    const wheelPositions = this.config.isMotorcycle
+      ? [
+          { x: halfBase, z: 0, isFront: true },   // Bike Front Wheel
+          { x: -halfBase, z: 0, isFront: false }, // Bike Rear Wheel
+        ]
+      : [
+          { x: halfBase, z: -halfTrack, isFront: true },  // Front Left
+          { x: halfBase, z: halfTrack, isFront: true },   // Front Right
+          { x: -halfBase, z: -halfTrack, isFront: false },// Rear Left
+          { x: -halfBase, z: halfTrack, isFront: false }, // Rear Right
+        ];
 
     wheelPositions.forEach((wp, idx) => {
       const pivot = new THREE.Group();
@@ -167,12 +230,13 @@ export class Vehicle {
       }
     });
 
-    // Headlights (Front: +X direction in car local space)
+    // Headlights (Front: +X direction in vehicle local space)
     const hlX = cfg.bodyDimensions[0] / 2 + 0.02;
-    const hlY = bodyMesh.position.y + 0.1;
-    for (const zOff of [-cfg.trackWidth * 0.38, cfg.trackWidth * 0.38]) {
+    const hlY = bodyMesh.position.y + (this.config.isMotorcycle ? 0.25 : 0.1);
+    const hlOffsets = this.config.isMotorcycle ? [0] : [-cfg.trackWidth * 0.38, cfg.trackWidth * 0.38];
+    for (const zOff of hlOffsets) {
       const hlMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.18, 0.4),
+        new THREE.BoxGeometry(0.06, 0.18, this.config.isMotorcycle ? 0.2 : 0.4),
         new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xfffae0, emissiveIntensity: 0.1 })
       );
       hlMesh.position.set(hlX, hlY, zOff);
@@ -180,11 +244,12 @@ export class Vehicle {
       this.headlightMeshes.push(hlMesh);
     }
 
-    // Brake Lights (Rear: -X direction in car local space)
+    // Brake Lights (Rear: -X direction in vehicle local space)
     const blX = -cfg.bodyDimensions[0] / 2 - 0.02;
-    for (const zOff of [-cfg.trackWidth * 0.38, cfg.trackWidth * 0.38]) {
+    const blOffsets = this.config.isMotorcycle ? [0] : [-cfg.trackWidth * 0.38, cfg.trackWidth * 0.38];
+    for (const zOff of blOffsets) {
       const blMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.06, 0.18, 0.4),
+        new THREE.BoxGeometry(0.06, 0.18, this.config.isMotorcycle ? 0.2 : 0.4),
         new THREE.MeshStandardMaterial({ color: 0x990000, emissive: 0xff0000, emissiveIntensity: 0.2 })
       );
       blMesh.position.set(blX, hlY, zOff);
@@ -339,9 +404,10 @@ export class Vehicle {
     this.root.position.copy(this.position);
     this.root.rotation.y = this.heading;
 
-    // Suspension lean on steering
-    if (Math.abs(this.speed) > 2) {
-      const rollLean = -(this.steeringAngle * (this.speed / cfg.topSpeed)) * 0.1;
+    // Suspension lean on steering (motorcycles lean sharply into turns)
+    if (Math.abs(this.speed) > 1.5) {
+      const leanMultiplier = this.config.isMotorcycle ? 0.45 : 0.10;
+      const rollLean = -(this.steeringAngle * (this.speed / cfg.topSpeed)) * leanMultiplier;
       this.root.rotation.z = rollLean;
     } else {
       this.root.rotation.z = 0;

@@ -137,20 +137,51 @@ async function runTests() {
 
   await new Promise((r) => setTimeout(r, 150));
 
-  const rewardC = cC.messages.find((m) => m.type === 'minigame_reward');
+  const rewardC = cC.messages.find((m) => m.type === 'minigame_reward' && m.game === 'racing');
   if (rewardC && rewardC.coins > 0) {
-    console.log(`[TEST 6] Server-Authoritative Minigame Reward: PASS (+${rewardC.coins} Coins, +${rewardC.xp} XP, New Total: ${rewardC.player.coins})`);
+    console.log(`[TEST 6] Server-Authoritative Minigame Reward (Racing): PASS (+${rewardC.coins} Coins, +${rewardC.xp} XP)`);
   } else {
     throw new Error('Minigame reward failed');
   }
 
-  // 7. Disconnection
+  // 7. Boxing Combat Victory & Announcement
+  cB.ws.send(JSON.stringify({
+    type: 'minigame_boxing_finish',
+    victory: true,
+  }));
+
+  await new Promise((r) => setTimeout(r, 150));
+
+  const boxingRewardB = cB.messages.find((m) => m.type === 'minigame_reward' && m.game === 'boxing');
+  const boxingAnnounceC = cC.messages.find((m) => m.type === 'system_announcement' && m.text.includes('boxing match'));
+  if (boxingRewardB && boxingAnnounceC) {
+    console.log(`[TEST 7] Boxing Knockout Reward & Announcement: PASS (+${boxingRewardB.coins} Coins, +${boxingRewardB.xp} XP)`);
+  } else {
+    throw new Error('Boxing victory reporting failed');
+  }
+
+  // 8. Drone Racing Circuit Completion
+  cC.ws.send(JSON.stringify({
+    type: 'minigame_drone_finish',
+    timeSeconds: 38.4,
+  }));
+
+  await new Promise((r) => setTimeout(r, 150));
+
+  const droneRewardC = cC.messages.find((m) => m.type === 'minigame_reward' && m.game === 'drone');
+  if (droneRewardC && droneRewardC.coins > 0) {
+    console.log(`[TEST 8] Drone Racing Circuit Reward: PASS (+${droneRewardC.coins} Coins, +${droneRewardC.xp} XP)`);
+  } else {
+    throw new Error('Drone racing reward failed');
+  }
+
+  // 9. Disconnection
   cA.ws.close();
   await new Promise((r) => setTimeout(r, 150));
 
   const leftB = cB.messages.find((m) => m.type === 'player_left' && m.playerId === 'player_101');
   if (leftB) {
-    console.log('[TEST 7] Player Disconnect & Room Cleanup: PASS');
+    console.log('[TEST 9] Player Disconnect & Room Cleanup: PASS');
   } else {
     throw new Error('Player disconnect notification failed');
   }
@@ -161,7 +192,7 @@ async function runTests() {
   worldRoom.destroy();
   server.close();
 
-  console.log('\n>>> ALL 7 MULTIPLAYER E2E TESTS PASSED WITH 100% SUCCESS! <<<');
+  console.log('\n>>> ALL 9 MULTIPLAYER E2E TESTS PASSED WITH 100% SUCCESS! <<<');
   process.exit(0);
 }
 

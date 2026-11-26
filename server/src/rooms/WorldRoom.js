@@ -16,6 +16,10 @@ export class WorldRoom {
       { id: 'v_3', type: 'sports', x: -140, z: -100, heading: Math.PI },
       { id: 'v_4', type: 'suv', x: -135, z: 80, heading: -Math.PI / 2 },
       { id: 'v_5', type: 'sedan', x: -145, z: 80, heading: -Math.PI / 2 },
+      { id: 'v_6', type: 'motorcycle', x: 16, z: -32, heading: 0 },
+      { id: 'v_7', type: 'hatchback', x: 132, z: -135, heading: Math.PI / 2 },
+      { id: 'v_8', type: 'motorcycle', x: -148, z: -100, heading: Math.PI },
+      { id: 'v_9', type: 'hatchback', x: -155, z: 80, heading: -Math.PI / 2 },
     ];
     for (const dv of defaultVehicles) {
       this.vehicles.set(dv.id, {
@@ -233,6 +237,46 @@ export class WorldRoom {
         this.broadcast({
           type: 'system_announcement',
           text: `GOAL! ${client.username} scored in Street Football! (+${REWARDS.FOOTBALL_GOAL_COINS} Coins)`,
+        });
+        break;
+      }
+
+      case 'minigame_boxing_finish': {
+        const res = this.storage.recordBoxingResult(client.id, message.victory !== false);
+        this.send(ws, { type: 'minigame_reward', game: 'boxing', ...res });
+        if (message.victory) {
+          this.broadcast({
+            type: 'system_announcement',
+            text: `🥊 KNOCKOUT! ${client.username} won their boxing match in the Entertainment District!`,
+          });
+        }
+        break;
+      }
+
+      case 'minigame_arcade_finish': {
+        const res = this.storage.recordArcadeResult(client.id, message.score || 0);
+        this.send(ws, { type: 'minigame_reward', game: 'arcade', ...res });
+        break;
+      }
+
+      case 'minigame_bowling_finish': {
+        const res = this.storage.recordBowlingResult(client.id, message.pinsKnocked || 0, message.isStrike);
+        this.send(ws, { type: 'minigame_reward', game: 'bowling', ...res });
+        if (message.isStrike) {
+          this.broadcast({
+            type: 'system_announcement',
+            text: `🎳 STRIKE! ${client.username} bowled a perfect strike at Neon Strike Bowling!`,
+          });
+        }
+        break;
+      }
+
+      case 'minigame_drone_finish': {
+        const res = this.storage.recordDroneResult(client.id, message.timeSeconds || 0);
+        this.send(ws, { type: 'minigame_reward', game: 'drone', ...res });
+        this.broadcast({
+          type: 'system_announcement',
+          text: `🚀 ${client.username} finished the Industrial Drone Racing Circuit in ${message.timeSeconds}s!`,
         });
         break;
       }

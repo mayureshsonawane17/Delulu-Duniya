@@ -249,6 +249,7 @@ export class CityManager {
     this.createParkingArea(0, -32, 24, 12, 'downtown');
     this.vehicleSpawns.push({ x: -6, z: -32, heading: 0, type: 'sports', district: 'downtown' });
     this.vehicleSpawns.push({ x: 6, z: -32, heading: 0, type: 'sedan', district: 'downtown' });
+    this.vehicleSpawns.push({ x: 16, z: -32, heading: 0, type: 'motorcycle', district: 'downtown' });
   }
 
   buildResidential() {
@@ -267,6 +268,7 @@ export class CityManager {
     this.createSign('OAKWOOD RESIDENCES', 105, 5, -96, 0xffaa00);
     this.createParkingArea(125, -135, 20, 12, 'residential');
     this.vehicleSpawns.push({ x: 120, z: -135, heading: Math.PI / 2, type: 'suv', district: 'residential' });
+    this.vehicleSpawns.push({ x: 132, z: -135, heading: Math.PI / 2, type: 'hatchback', district: 'residential' });
   }
 
   buildEntertainment() {
@@ -318,9 +320,21 @@ export class CityManager {
       district: 'entertainment',
     });
 
+    // 5. Neon Strike Bowling Alley
+    this.createBowlingAlley(-95, -115);
+    this.interactiveLocations.push({
+      id: 'bowling_alley',
+      name: 'Neon Strike Bowling',
+      x: -95,
+      z: -105,
+      radius: 4.0,
+      district: 'entertainment',
+    });
+
     // Entertainment Parking
     this.createParkingArea(-140, -100, 22, 12, 'entertainment');
     this.vehicleSpawns.push({ x: -140, z: -100, heading: Math.PI, type: 'sports', district: 'entertainment' });
+    this.vehicleSpawns.push({ x: -148, z: -100, heading: Math.PI, type: 'motorcycle', district: 'entertainment' });
   }
 
   buildIndustrial() {
@@ -349,6 +363,18 @@ export class CityManager {
     this.createParkingArea(-140, 80, 26, 14, 'industrial');
     this.vehicleSpawns.push({ x: -135, z: 80, heading: -Math.PI / 2, type: 'suv', district: 'industrial' });
     this.vehicleSpawns.push({ x: -145, z: 80, heading: -Math.PI / 2, type: 'sedan', district: 'industrial' });
+    this.vehicleSpawns.push({ x: -155, z: 80, heading: -Math.PI / 2, type: 'hatchback', district: 'industrial' });
+
+    // Drone Racing Launch Pad
+    this.createDroneLaunchPad(-110, 135);
+    this.interactiveLocations.push({
+      id: 'drone_racing',
+      name: 'Cyber Drone Circuit',
+      x: -110,
+      z: 135,
+      radius: 4.0,
+      district: 'industrial',
+    });
   }
 
   buildPark() {
@@ -434,6 +460,7 @@ export class CityManager {
     for (const px of [cx - 4.8, cx + 4.8]) {
       for (const pz of [cz - 4.8, cz + 4.8]) {
         this.box('ring-post', px, 1.8, pz, 0.35, 2.0, 0.35, postMat, true, false);
+        this.addCollider(px, pz, 0.6, 0.6, 2.5, 'ring_post');
       }
     }
     // Ropes
@@ -444,7 +471,6 @@ export class CityManager {
       this.box('rope-w', cx - 4.8, y, cz, 0.08, 0.08, 9.6, ropeMat, false, false);
       this.box('rope-e', cx + 4.8, y, cz, 0.08, 0.08, 9.6, ropeMat, false, false);
     }
-    this.addCollider(cx, cz, 10, 10, 2.5, 'boxing_ring');
   }
 
   createRaceHubTrack(cx, cz) {
@@ -556,6 +582,69 @@ export class CityManager {
         this.lamp(10, p);
       }
     }
+  }
+
+  createBowlingAlley(cx, cz) {
+    // Hardwood polished bowling lane (18m length, 2.2m width)
+    const laneWoodMat = this.mat(0xd4a373, 0.3, 0.1);
+    this.box('bowling-lane-wood', cx, 0.1, cz - 6, 2.2, 0.15, 16, laneWoodMat, false, true);
+
+    // Gutters (left & right)
+    const gutterMat = this.mat(0x212529, 0.8, 0.3);
+    this.box('gutter-left', cx - 1.35, 0.06, cz - 6, 0.4, 0.12, 16, gutterMat, false, true);
+    this.box('gutter-right', cx + 1.35, 0.06, cz - 6, 0.4, 0.12, 16, gutterMat, false, true);
+
+    // Foul Line & Approach Floor
+    const approachMat = this.mat(0x343a40, 0.6);
+    this.box('bowling-approach', cx, 0.1, cz + 3.5, 4.0, 0.15, 4.0, approachMat, false, true);
+    this.box('bowling-foul-line', cx, 0.18, cz + 1.5, 2.2, 0.02, 0.1, this.mat(0xff0055), false, false);
+
+    // Back Pin Deck & Pit Cushion
+    const pitMat = this.mat(0x141619, 0.9);
+    this.box('bowling-back-wall', cx, 1.2, cz - 14.2, 3.8, 2.2, 0.4, pitMat, true, true);
+    this.box('bowling-pit-roof', cx, 2.3, cz - 13.0, 3.8, 0.2, 3.0, pitMat, false, true);
+
+    // Ball Return Rack
+    const rackMat = this.mat(0x00f5d4, 0.4, 0.8);
+    this.box('ball-return-rack', cx - 1.8, 0.5, cz + 2.5, 0.3, 0.8, 3.0, rackMat, true, false);
+
+    // Neon Bowling Sign
+    this.createSign('NEON STRIKE', cx, 3.2, cz + 1.5, 0xff007f);
+  }
+
+  createDroneLaunchPad(cx, cz) {
+    // Circular elevated carbon pad
+    const padMat = this.mat(0x1a1e24, 0.7, 0.3);
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(4.2, 4.6, 0.35, 16), padMat);
+    pad.position.set(cx, 0.18, cz);
+    pad.receiveShadow = true;
+    this.scene.add(pad);
+
+    // Glowing Neon Perimeter Ring
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f5d4 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(4.1, 0.09, 8, 32), ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(cx, 0.36, cz);
+    this.scene.add(ring);
+    if (this.dayNightCycle) this.dayNightCycle.registerEmissive(ring, 1.5);
+
+    // Center Cross Markings
+    const crossMat = new THREE.MeshBasicMaterial({ color: 0xffea00 });
+    this.box('drone-cross-h', cx, 0.37, cz, 3.0, 0.02, 0.4, crossMat, false, false);
+    this.box('drone-cross-v', cx, 0.37, cz, 0.4, 0.02, 3.0, crossMat, false, false);
+
+    // Telemetry Pylons with beacon lights
+    const pylonMat = this.mat(0x495057);
+    const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff0055 });
+    for (const [px, pz] of [[cx - 3.8, cz - 3.8], [cx + 3.8, cz - 3.8], [cx - 3.8, cz + 3.8], [cx + 3.8, cz + 3.8]]) {
+      this.box('drone-pylon', px, 0.9, pz, 0.25, 1.6, 0.25, pylonMat, true, false);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), beaconMat);
+      beacon.position.set(px, 1.8, pz);
+      this.scene.add(beacon);
+      if (this.dayNightCycle) this.dayNightCycle.registerEmissive(beacon, 2.0);
+    }
+
+    this.createSign('DRONE RACING', cx, 3.0, cz - 4.5, 0x00f5d4);
   }
 
   lamp(x, z) {

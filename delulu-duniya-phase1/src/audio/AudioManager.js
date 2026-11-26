@@ -19,6 +19,10 @@ export class AudioManager {
     this.engineRunning = false;
     this.footstepTimer = 0;
 
+    // Drone audio state
+    this.droneOsc = null;
+    this.droneGain = null;
+
     // Lazily init on first user interaction
     this.initOnInteraction = () => {
       this.init();
@@ -307,5 +311,214 @@ export class AudioManager {
     gain.connect(this.ambientGain);
 
     osc.start();
+  }
+
+  // --- COMBAT AUDIO (BOXING & ARENA) ---
+  playPunch(isHeavy = false) {
+    if (!this.ctx || this.isMuted) return;
+    this.resume();
+    const t = this.ctx.currentTime;
+
+    // Whoosh / punch transient
+    const noiseOsc = this.ctx.createOscillator();
+    const noiseFilter = this.ctx.createBiquadFilter();
+    const noiseGain = this.ctx.createGain();
+
+    noiseOsc.type = 'sawtooth';
+    noiseOsc.frequency.setValueAtTime(isHeavy ? 220 : 340, t);
+    noiseOsc.frequency.exponentialRampToValueAtTime(60, t + 0.12);
+
+    noiseFilter.type = 'bandpass';
+    noiseFilter.frequency.setValueAtTime(500, t);
+    noiseFilter.Q.value = 3.0;
+
+    noiseGain.gain.setValueAtTime(isHeavy ? 0.45 : 0.32, t);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+
+    noiseOsc.connect(noiseFilter);
+    noiseFilter.connect(noiseGain);
+    noiseGain.connect(this.sfxGain);
+    noiseOsc.start(t);
+    noiseOsc.stop(t + 0.15);
+
+    // Deep sub impact thump
+    const subOsc = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    subOsc.type = 'triangle';
+    subOsc.frequency.setValueAtTime(isHeavy ? 110 : 160, t);
+    subOsc.frequency.exponentialRampToValueAtTime(30, t + 0.16);
+
+    subGain.gain.setValueAtTime(isHeavy ? 0.6 : 0.4, t);
+    subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+
+    subOsc.connect(subGain);
+    subGain.connect(this.sfxGain);
+    subOsc.start(t);
+    subOsc.stop(t + 0.2);
+  }
+
+  playPunchBlocked() {
+    if (!this.ctx || this.isMuted) return;
+    this.resume();
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(50, t + 0.08);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(260, t);
+
+    gain.gain.setValueAtTime(0.35, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+    osc.start(t);
+    osc.stop(t + 0.1);
+  }
+
+  playKnockout() {
+    if (!this.ctx || this.isMuted) return;
+    this.resume();
+    const t = this.ctx.currentTime;
+
+    // Heavy slow impact boom
+    const boom = this.ctx.createOscillator();
+    const boomGain = this.ctx.createGain();
+    boom.type = 'sawtooth';
+    boom.frequency.setValueAtTime(130, t);
+    boom.frequency.exponentialRampToValueAtTime(25, t + 0.65);
+
+    boomGain.gain.setValueAtTime(0.7, t);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
+
+    boom.connect(boomGain);
+    boomGain.connect(this.sfxGain);
+    boom.start(t);
+    boom.stop(t + 0.75);
+
+    // Bell chime
+    const bell = this.ctx.createOscillator();
+    const bellGain = this.ctx.createGain();
+    bell.type = 'sine';
+    bell.frequency.setValueAtTime(740, t + 0.05);
+    bellGain.gain.setValueAtTime(0.4, t + 0.05);
+    bellGain.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+
+    bell.connect(bellGain);
+    bellGain.connect(this.sfxGain);
+    bell.start(t + 0.05);
+    bell.stop(t + 1.25);
+  }
+
+  // --- BOWLING AUDIO ---
+  playBowlingRoll() {
+    if (!this.ctx || this.isMuted) return;
+    this.resume();
+    const t = this.ctx.currentTime;
+
+    const osc = this.ctx.createOscillator();
+    const filter = this.ctx.createBiquadFilter();
+    const gain = this.ctx.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(75, t);
+    osc.frequency.linearRampToValueAtTime(95, t + 1.2);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(220, t);
+
+    gain.gain.setValueAtTime(0.01, t);
+    gain.gain.linearRampToValueAtTime(0.35, t + 0.3);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.sfxGain);
+
+    osc.start(t);
+    osc.stop(t + 1.45);
+  }
+
+  playBowlingPinsCrash() {
+    if (!this.ctx || this.isMuted) return;
+    this.resume();
+    const t = this.ctx.currentTime;
+
+    // Series of clattering wooden strikes
+    [180, 240, 320, 410, 580].forEach((freq, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const delay = t + i * 0.035;
+
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(freq + Math.random() * 40, delay);
+      osc.frequency.exponentialRampToValueAtTime(80, delay + 0.12);
+
+      gain.gain.setValueAtTime(0.28, delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, delay + 0.15);
+
+      osc.connect(gain);
+      gain.connect(this.sfxGain);
+      osc.start(delay);
+      osc.stop(delay + 0.18);
+    });
+  }
+
+  // --- DRONE RACING AUDIO ---
+  startDroneTone() {
+    if (!this.ctx || this.isMuted || this.droneOsc) return;
+    this.resume();
+    const t = this.ctx.currentTime;
+
+    this.droneOsc = this.ctx.createOscillator();
+    this.droneOsc.type = 'sawtooth';
+    this.droneOsc.frequency.setValueAtTime(320, t);
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(650, t);
+    filter.Q.value = 2.0;
+
+    this.droneGain = this.ctx.createGain();
+    this.droneGain.gain.setValueAtTime(0.18, t);
+
+    this.droneOsc.connect(filter);
+    filter.connect(this.droneGain);
+    this.droneGain.connect(this.sfxGain);
+
+    this.droneOsc.start();
+  }
+
+  updateDroneTone(throttle = 0) {
+    if (!this.droneOsc || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const targetFreq = 300 + throttle * 480;
+    this.droneOsc.frequency.setTargetAtTime(targetFreq, t, 0.05);
+    if (this.droneGain) {
+      this.droneGain.gain.setTargetAtTime(0.15 + throttle * 0.15, t, 0.05);
+    }
+  }
+
+  stopDroneTone() {
+    if (!this.droneOsc) return;
+    try {
+      if (this.droneGain && this.ctx) {
+        this.droneGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08);
+      }
+      setTimeout(() => {
+        if (this.droneOsc) {
+          this.droneOsc.stop();
+          this.droneOsc.disconnect();
+          this.droneOsc = null;
+          this.droneGain = null;
+        }
+      }, 100);
+    } catch (_) {}
   }
 }

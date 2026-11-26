@@ -170,6 +170,16 @@ function moveWithCollision(dx, dz) {
 }
 
 function updateCamera(dt) {
+  if (minigameManager.activeGame === 'drone' && minigameManager.gameSession?.drone) {
+    const drone = minigameManager.gameSession.drone;
+    const droneYaw = minigameManager.gameSession.yaw;
+    const droneBack = new THREE.Vector3(Math.sin(droneYaw), 0, Math.cos(droneYaw));
+    cameraDesired.copy(drone.position).addScaledVector(droneBack, 6.5).add(new THREE.Vector3(0, 2.2, 0));
+    camera.position.lerp(cameraDesired, 1 - Math.exp(-12 * dt));
+    camera.lookAt(drone.position.x, drone.position.y + 0.35, drone.position.z);
+    return;
+  }
+
   if (vehicleManager.activeVehicle) {
     vehicleManager.updateCamera(camera, dt);
     return;
@@ -237,7 +247,24 @@ function toggleCamera() {
   }
 }
 
-// Pointer lock events
+// Pointer lock & combat mouse events
+renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+renderer.domElement.addEventListener('mousedown', (e) => {
+  if (pointerLocked && minigameManager.activeGame) {
+    if (e.button === 0) {
+      minigameManager.handleCombatPunch();
+    } else if (e.button === 2) {
+      minigameManager.handleCombatBlock(true);
+    }
+  }
+});
+window.addEventListener('mouseup', (e) => {
+  if (minigameManager.activeGame && e.button === 2) {
+    minigameManager.handleCombatBlock(false);
+  }
+});
+
 renderer.domElement.addEventListener('click', () => {
   if (!$('settings').classList.contains('hidden') || !uiManager.shopModal.classList.contains('hidden')) return;
   if (!pointerLocked) renderer.domElement.requestPointerLock?.();
@@ -262,6 +289,16 @@ document.addEventListener('keydown', (e) => {
   if (e.code === keybinds.camera) toggleCamera();
   if (e.code === keybinds.garage) uiManager.openShop(multiplayerClient.profile);
 
+  // Bowling controls
+  if (minigameManager.activeGame === 'bowling') {
+    minigameManager.handleBowlingInput(e.code, true);
+  }
+
+  // Combat block toggle (F key)
+  if (e.code === 'KeyF') {
+    minigameManager.handleCombatBlock(true);
+  }
+
   // Horn
   if (e.code === keybinds.horn && vehicleManager.activeVehicle) {
     audioManager.playHorn();
@@ -279,7 +316,15 @@ document.addEventListener('keydown', (e) => {
     handleInteract();
   }
 });
-document.addEventListener('keyup', (e) => keysDown.delete(e.code));
+document.addEventListener('keyup', (e) => {
+  keysDown.delete(e.code);
+  if (minigameManager.activeGame === 'bowling') {
+    minigameManager.handleBowlingInput(e.code, false);
+  }
+  if (e.code === 'KeyF') {
+    minigameManager.handleCombatBlock(false);
+  }
+});
 window.addEventListener('blur', () => keysDown.clear());
 
 function handleInteract() {
@@ -314,8 +359,10 @@ function handleInteract() {
       else if (loc.id === 'parkour_run') minigameManager.startParkour(player);
       else if (loc.id === 'lake_fishing') minigameManager.startFishing();
       else if (loc.id === 'street_football') showToast('Street Football Arena: Dribble and kick the ball into the goals!');
-      else if (loc.id === 'arcade_arena') showToast('Arcade Arena: Step into the pavilion for combat challenges!');
-      else if (loc.id === 'physics_boxing') showToast('Boxing Club: Step into the ring!');
+      else if (loc.id === 'arcade_arena') minigameManager.startArcadeArena(player);
+      else if (loc.id === 'physics_boxing') minigameManager.startBoxing(player);
+      else if (loc.id === 'bowling_alley') minigameManager.startBowling(player);
+      else if (loc.id === 'drone_racing') minigameManager.startDroneRace(player);
       return;
     }
   }
@@ -456,7 +503,7 @@ function animate() {
 
   dayNightCycle.update(dt);
   remotePlayerManager.update(dt);
-  minigameManager.update(dt, player, vehicleManager);
+  minigameManager.update(dt, player, vehicleManager, keysDown);
   updateCamera(dt);
 
   // Dynamic Minimap update

@@ -177,4 +177,43 @@ export class DevJsonStorage {
     this.save();
     return { coins: REWARDS.PARKOUR_COMPLETE_COINS, xp: REWARDS.PARKOUR_COMPLETE_XP, player: p };
   }
+
+  recordBoxingResult(playerId, victory = true) {
+    const p = this.getOrCreatePlayer(playerId);
+    if (!p.stats.boxingWins) p.stats.boxingWins = 0;
+    if (victory) p.stats.boxingWins += 1;
+
+    const coins = victory ? REWARDS.BOXING_WIN_COINS : Math.floor(REWARDS.BOXING_WIN_COINS * 0.2);
+    const xp = victory ? REWARDS.BOXING_WIN_XP : Math.floor(REWARDS.BOXING_WIN_XP * 0.2);
+    this.addXpAndCoins(playerId, xp, coins);
+    this.save();
+    return { coins, xp, player: p };
+  }
+
+  recordArcadeResult(playerId, score = 0) {
+    const p = this.getOrCreatePlayer(playerId);
+    const coins = Math.min(200, 80 + Math.floor(score * 0.2));
+    const xp = Math.min(300, 100 + Math.floor(score * 0.3));
+    this.addXpAndCoins(playerId, xp, coins);
+    this.save();
+    return { coins, xp, player: p };
+  }
+
+  recordBowlingResult(playerId, pinsKnocked = 0, isStrike = false) {
+    const p = this.getOrCreatePlayer(playerId);
+    const coins = isStrike ? (REWARDS.BOWLING_STRIKE_COINS || 140) : Math.floor(pinsKnocked * 8);
+    const xp = isStrike ? (REWARDS.BOWLING_STRIKE_XP || 200) : Math.floor(pinsKnocked * 12);
+    this.addXpAndCoins(playerId, xp, coins);
+    this.save();
+    return { coins, xp, player: p };
+  }
+
+  recordDroneResult(playerId, timeSeconds = 0) {
+    const p = this.getOrCreatePlayer(playerId);
+    const coins = REWARDS.DRONE_RACE_WIN_COINS || 250;
+    const xp = REWARDS.DRONE_RACE_WIN_XP || 400;
+    this.addXpAndCoins(playerId, xp, coins);
+    this.save();
+    return { coins, xp, player: p };
+  }
 }

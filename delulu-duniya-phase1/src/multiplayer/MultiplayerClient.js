@@ -168,6 +168,22 @@ export class MultiplayerClient {
     this.send({ type: 'minigame_goal_scored' });
   }
 
+  reportBoxingFinish(victory = true) {
+    this.send({ type: 'minigame_boxing_finish', victory });
+  }
+
+  reportArcadeFinish(score = 0) {
+    this.send({ type: 'minigame_arcade_finish', score });
+  }
+
+  reportBowlingFinish(pinsKnocked = 0, isStrike = false) {
+    this.send({ type: 'minigame_bowling_finish', pinsKnocked, isStrike });
+  }
+
+  reportDroneFinish(timeSeconds = 0) {
+    this.send({ type: 'minigame_drone_finish', timeSeconds });
+  }
+
   send(obj) {
     if (this.isConnected && this.ws && this.ws.readyState === 1) {
       this.ws.send(JSON.stringify(obj));
