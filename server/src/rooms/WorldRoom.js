@@ -67,6 +67,7 @@ export class WorldRoom {
       speed: 0,
       animState: 'idle',
       drivingVehicleId: null,
+      activeDelivery: null,
       customization: profile.customization,
       lastUpdate: Date.now(),
       lastValidX: 0,
@@ -160,7 +161,7 @@ export class WorldRoom {
         const maxSpeedAllowed = client.drivingVehicleId ? 35.0 : 12.0;
 
         // Anti-teleport / speed validation
-        if (dist / dt > maxSpeedAllowed && dist > 5.0) {
+        if (!message.isTeleport && dist / dt > maxSpeedAllowed && dist > 5.0) {
           // Snap back to last valid position
           this.send(ws, {
             type: 'teleport_correct',
@@ -277,17 +278,20 @@ export class WorldRoom {
       case 'minigame_race_finish': {
         const res = this.storage.recordRaceResult(client.id, message.trackName || 'Downtown Sprint', message.timeMs, message.position || 1);
         this.send(ws, { type: 'minigame_reward', game: 'racing', ...res });
+        this.incrementBountyProgress(client, 'race', 1);
         break;
       }
 
       case 'minigame_parkour_finish': {
         const res = this.storage.recordParkourResult(client.id, message.timeSeconds);
         this.send(ws, { type: 'minigame_reward', game: 'parkour', ...res });
+        this.incrementBountyProgress(client, 'parkour', 1);
         break;
       }
 
       case 'minigame_goal_scored': {
         this.storage.addXpAndCoins(client.id, REWARDS.FOOTBALL_GOAL_XP, REWARDS.FOOTBALL_GOAL_COINS);
+        this.incrementBountyProgress(client, 'football_goal', 1);
         this.broadcast({
           type: 'system_announcement',
           text: `GOAL! ${client.username} scored in Street Football! (+${REWARDS.FOOTBALL_GOAL_COINS} Coins)`,
@@ -298,6 +302,9 @@ export class WorldRoom {
       case 'minigame_boxing_finish': {
         const res = this.storage.recordBoxingResult(client.id, message.victory !== false);
         this.send(ws, { type: 'minigame_reward', game: 'boxing', ...res });
+        if (message.victory !== false) {
+          this.incrementBountyProgress(client, 'boxing', 1);
+        }
         if (message.victory) {
           this.broadcast({
             type: 'system_announcement',
@@ -310,12 +317,14 @@ export class WorldRoom {
       case 'minigame_arcade_finish': {
         const res = this.storage.recordArcadeResult(client.id, message.score || 0);
         this.send(ws, { type: 'minigame_reward', game: 'arcade', ...res });
+        this.incrementBountyProgress(client, 'arcade', 1);
         break;
       }
 
       case 'minigame_bowling_finish': {
         const res = this.storage.recordBowlingResult(client.id, message.pinsKnocked || 0, message.isStrike);
         this.send(ws, { type: 'minigame_reward', game: 'bowling', ...res });
+        this.incrementBountyProgress(client, 'bowling', 1);
         if (message.isStrike) {
           this.broadcast({
             type: 'system_announcement',
@@ -328,6 +337,7 @@ export class WorldRoom {
       case 'minigame_drone_finish': {
         const res = this.storage.recordDroneResult(client.id, message.timeSeconds || 0);
         this.send(ws, { type: 'minigame_reward', game: 'drone', ...res });
+        this.incrementBountyProgress(client, 'drone', 1);
         this.broadcast({
           type: 'system_announcement',
           text: `🚀 ${client.username} finished the Industrial Drone Racing Circuit in ${message.timeSeconds}s!`,
@@ -435,6 +445,7 @@ export class WorldRoom {
           const rewardXp = position === 1 ? REWARDS.RACE_WIN_XP : position === 2 ? 220 : 140;
           const rewardCoins = position === 1 ? REWARDS.RACE_WIN_COINS : position === 2 ? 120 : 70;
           this.storage.addXpAndCoins(client.id, rewardXp, rewardCoins);
+          this.incrementBountyProgress(client, 'race', 1);
 
           const suffix = position === 1 ? 'st' : position === 2 ? 'nd' : position === 3 ? 'rd' : 'th';
           this.send(ws, {
@@ -546,6 +557,8 @@ export class WorldRoom {
 
               this.storage.recordBoxingResult(winnerId, true);
               this.storage.addXpAndCoins(loserId, 80, 40);
+              const winnerClient = this.clients.get(attacker.ws);
+              if (winnerClient) this.incrementBountyProgress(winnerClient, 'boxing', 1);
 
               this.broadcast({
                 type: 'boxing_ko',
@@ -665,10 +678,157 @@ export class WorldRoom {
             id: p.id,
             username: p.username,
             score: p.score,
+            hp: p.hp,
           })),
         });
         break;
       }
+
+      // ==========================================
+      // MISSIONS & COURIER DELIVERIES
+      // ==========================================
+      case 'delivery_accept': {
+        client.activeDelivery = {
+          missionId: message.missionId,
+          difficulty: message.difficulty || 'easy',
+          timeLimit: message.timeLimit || 90,
+          startTime: Date.now(),
+          pickupPos: message.pickupPos,
+          destinationPos: message.destinationPos,
+          pickedUp: false,
+          stops: message.stops || null,
+          currentStopIndex: 0,
+        };
+        this.send(ws, {
+          type: 'delivery_accepted',
+          missionId: message.missionId,
+        });
+        break;
+      }
+
+      case 'delivery_pickup': {
+        if (!client.activeDelivery || client.activeDelivery.missionId !== message.missionId) {
+          this.send(ws, { type: 'delivery_error', message: 'No active delivery contract matches.' });
+          break;
+        }
+        const targetPos = client.activeDelivery.pickupPos;
+        if (targetPos) {
+          const dist = Math.hypot(client.x - targetPos.x, client.z - targetPos.z);
+          if (dist > 10.0) {
+            this.send(ws, { type: 'delivery_error', message: 'Too far from package pickup location.' });
+            break;
+          }
+        }
+        client.activeDelivery.pickedUp = true;
+        this.send(ws, {
+          type: 'delivery_package_collected',
+          missionId: message.missionId,
+        });
+        break;
+      }
+
+      case 'delivery_complete': {
+        if (!client.activeDelivery || client.activeDelivery.missionId !== message.missionId) {
+          this.send(ws, { type: 'delivery_error', message: 'No active delivery contract to complete.' });
+          break;
+        }
+        if (!client.activeDelivery.pickedUp) {
+          this.send(ws, { type: 'delivery_error', message: 'Package has not been picked up yet.' });
+          break;
+        }
+        const elapsed = (Date.now() - client.activeDelivery.startTime) / 1000;
+        if (elapsed > client.activeDelivery.timeLimit + 10) {
+          this.send(ws, { type: 'delivery_expired', message: 'Delivery time limit exceeded.' });
+          client.activeDelivery = null;
+          break;
+        }
+        const destPos = client.activeDelivery.destinationPos;
+        if (destPos) {
+          const dist = Math.hypot(client.x - destPos.x, client.z - destPos.z);
+          if (dist > 10.0) {
+            this.send(ws, { type: 'delivery_error', message: 'Too far from delivery dropoff location.' });
+            break;
+          }
+        }
+
+        const res = this.storage.recordDeliveryResult(client.id, client.activeDelivery.difficulty, client.activeDelivery.missionId);
+        client.activeDelivery = null;
+
+        this.send(ws, {
+          type: 'delivery_reward',
+          missionId: message.missionId,
+          xp: res.xp,
+          coins: res.coins,
+        });
+
+        if (res.completedBounties && res.completedBounties.length > 0) {
+          res.completedBounties.forEach((q) => {
+            this.send(ws, {
+              type: 'bounty_completed',
+              questId: q.id,
+              title: q.title,
+            });
+          });
+        }
+
+        this.broadcast({
+          type: 'system_announcement',
+          text: `📦 ${client.username} successfully completed a delivery contract (+${res.coins} Coins, +${res.xp} XP)!`,
+        });
+        break;
+      }
+
+      case 'delivery_abandon': {
+        client.activeDelivery = null;
+        this.send(ws, { type: 'delivery_abandoned' });
+        break;
+      }
+
+      // ==========================================
+      // DAILY BOUNTIES
+      // ==========================================
+      case 'daily_bounties_get': {
+        const data = this.storage.getDailyBounties(client.id);
+        this.send(ws, {
+          type: 'daily_bounties_data',
+          ...data,
+        });
+        break;
+      }
+
+      case 'daily_bounty_claim': {
+        const res = this.storage.claimDailyBounty(client.id, message.questId);
+        if (res.success) {
+          this.send(ws, {
+            type: 'daily_bounty_claimed',
+            ...res,
+          });
+          this.broadcast({
+            type: 'system_announcement',
+            text: `⭐ ${client.username} claimed a Daily Bounty: ${res.quest.title}! (+${res.coins} Coins, +${res.xp} XP)`,
+          });
+        } else {
+          this.send(ws, {
+            type: 'daily_bounty_error',
+            message: res.message,
+          });
+        }
+        break;
+      }
+    }
+  }
+
+  incrementBountyProgress(client, type, amount = 1) {
+    if (!this.storage.incrementDailyBounty) return;
+    const newlyCompleted = this.storage.incrementDailyBounty(client.id, type, amount);
+    if (newlyCompleted && newlyCompleted.length > 0) {
+      newlyCompleted.forEach((q) => {
+        this.send(client.ws, {
+          type: 'bounty_completed',
+          questId: q.id,
+          title: q.title,
+        });
+      });
     }
   }
 

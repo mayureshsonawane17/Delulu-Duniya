@@ -30,7 +30,7 @@ export class Minimap {
     return { x: mx, y: my };
   }
 
-  update(playerX, playerZ, playerYaw, remotePlayers = [], vehicles = [], interactiveLocations = []) {
+  update(playerX, playerZ, playerYaw, remotePlayers = [], vehicles = [], interactiveLocations = [], activeWaypoint = null) {
     const ctx = this.ctx;
     const w = this.canvas.width;
     const h = this.canvas.height;
@@ -118,6 +118,30 @@ export class Minimap {
       ctx.fillStyle = '#00b4d8';
       ctx.beginPath();
       ctx.arc(rpp.x, rpp.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 7b. Active Mission / GPS Waypoint
+    if (activeWaypoint) {
+      const wp = this.worldToMap(activeWaypoint.x, activeWaypoint.z);
+      const color = activeWaypoint.color || '#00f5d4';
+
+      // Pulsing outer ring
+      const pulse = 5 + Math.sin(Date.now() / 180) * 2.5;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(wp.x, wp.y, pulse, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Center diamond
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(wp.x, wp.y - 4.5);
+      ctx.lineTo(wp.x + 4, wp.y);
+      ctx.lineTo(wp.x, wp.y + 4.5);
+      ctx.lineTo(wp.x - 4, wp.y);
+      ctx.closePath();
       ctx.fill();
     }
 

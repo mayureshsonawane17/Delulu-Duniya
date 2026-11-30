@@ -1,4 +1,5 @@
 import http from 'http';
+import fs from 'fs';
 import express from 'express';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DevJsonStorage } from '../server/src/storage/DevJsonStorage.js';
@@ -9,12 +10,17 @@ console.log('  DELULU DUNIYA — AUTOMATED MULTIPLAYER E2E TEST SUITE');
 console.log('================================================================');
 
 async function runTests() {
+  const TEST_DB = '/tmp/delulu_test_db.json';
+  if (fs.existsSync(TEST_DB)) {
+    try { fs.unlinkSync(TEST_DB); } catch (_) {}
+  }
+
   const app = express();
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server });
   const TEST_PORT = 2599;
 
-  const storage = new DevJsonStorage('/tmp/delulu_test_db.json');
+  const storage = new DevJsonStorage(TEST_DB);
   const worldRoom = new WorldRoom(storage);
 
   wss.on('connection', (ws, req) => {
@@ -256,13 +262,66 @@ async function runTests() {
   if (!cInBoard || cInBoard.hp !== 75) throw new Error('Arcade attack sync failed');
   console.log(`[TEST 16] Arcade Attack & Contender HP Sync: PASS (Contender C HP: ${cInBoard.hp})`);
 
-  // 17. Disconnection
+  // 17. Delivery Mission Contract Acceptance
+  cB.ws.send(JSON.stringify({
+    type: 'delivery_accept',
+    missionId: 'delivery_downtown_docs',
+    difficulty: 'easy',
+    timeLimit: 75,
+    pickupPos: { x: 36, z: 26 },
+    destinationPos: { x: -36, z: 36 },
+  }));
+  await new Promise((r) => setTimeout(r, 100));
+  const delivAccepted = cB.messages.find((m) => m.type === 'delivery_accepted' && m.missionId === 'delivery_downtown_docs');
+  if (!delivAccepted) throw new Error('Delivery contract acceptance failed');
+  console.log(`[TEST 17] Courier Delivery Contract Acceptance: PASS (Contract: ${delivAccepted.missionId})`);
+
+  // 18. Delivery Mission Package Collection (Pickup Proximity)
+  cB.ws.send(JSON.stringify({ type: 'player_move', x: 36, y: 0.1, z: 26, yaw: 0, speed: 0, isTeleport: true }));
+  await new Promise((r) => setTimeout(r, 50));
+  cB.ws.send(JSON.stringify({ type: 'delivery_pickup', missionId: 'delivery_downtown_docs' }));
+  await new Promise((r) => setTimeout(r, 100));
+  const delivPicked = cB.messages.find((m) => m.type === 'delivery_package_collected' && m.missionId === 'delivery_downtown_docs');
+  if (!delivPicked) throw new Error('Delivery package collection failed');
+  console.log(`[TEST 18] Courier Delivery Package Collection: PASS`);
+
+  // 19. Delivery Mission Dropoff & Server Reward Validation
+  cB.ws.send(JSON.stringify({ type: 'player_move', x: -36, y: 0.1, z: 36, yaw: 0, speed: 0, isTeleport: true }));
+  await new Promise((r) => setTimeout(r, 50));
+  cB.ws.send(JSON.stringify({ type: 'delivery_complete', missionId: 'delivery_downtown_docs' }));
+  await new Promise((r) => setTimeout(r, 100));
+  const delivReward = cB.messages.find((m) => m.type === 'delivery_reward' && m.missionId === 'delivery_downtown_docs');
+  if (!delivReward || delivReward.coins !== 60 || delivReward.xp !== 100) throw new Error('Delivery completion reward failed');
+  console.log(`[TEST 19] Courier Delivery Dropoff & Server-Authoritative Reward: PASS (+${delivReward.coins} Coins, +${delivReward.xp} XP)`);
+
+  // 20. Daily Bounty Board Query & Progress Tracking
+  cB.ws.send(JSON.stringify({ type: 'daily_bounties_get' }));
+  await new Promise((r) => setTimeout(r, 100));
+  const bountyData = cB.messages.find((m) => m.type === 'daily_bounties_data');
+  if (!bountyData || !bountyData.quests || bountyData.quests.length !== 3) throw new Error('Daily bounties get failed');
+  const raceBounty = bountyData.quests.find((q) => q.type === 'race');
+  const courierBounty = bountyData.quests.find((q) => q.type === 'delivery');
+  if (!raceBounty || raceBounty.progress < 1) throw new Error('Daily bounty race progress tracking failed');
+  if (!courierBounty || courierBounty.progress < 1) throw new Error('Daily bounty delivery progress tracking failed');
+  console.log(`[TEST 20] Daily Bounties Query & Event Tracking: PASS (${bountyData.quests.length} challenges active, Race: ${raceBounty.progress}/${raceBounty.target}, Delivery: ${courierBounty.progress}/${courierBounty.target})`);
+
+  // 21. Daily Bounty Claim
+  cB.ws.send(JSON.stringify({ type: 'daily_bounty_claim', questId: raceBounty.id }));
+  await new Promise((r) => setTimeout(r, 150));
+  const bountyClaimed = cB.messages.find((m) => m.type === 'daily_bounty_claimed' && m.quest.id === raceBounty.id);
+  if (!bountyClaimed || !bountyClaimed.success) {
+    console.error('DEBUG MESSAGES:', cB.messages.filter((m) => m.type.startsWith('daily_')));
+    throw new Error('Daily bounty claim failed');
+  }
+  console.log(`[TEST 21] Daily Bounty Claim & Reward Distribution: PASS (+${bountyClaimed.coins} Coins, +${bountyClaimed.xp} XP)`);
+
+  // 22. Disconnection
   cA.ws.close();
   await new Promise((r) => setTimeout(r, 150));
 
   const leftB = cB.messages.find((m) => m.type === 'player_left' && m.playerId === 'player_101');
   if (leftB) {
-    console.log('[TEST 17] Player Disconnect & Room Cleanup: PASS');
+    console.log('[TEST 22] Player Disconnect & Room Cleanup: PASS');
   } else {
     throw new Error('Player disconnect notification failed');
   }
@@ -273,7 +332,7 @@ async function runTests() {
   worldRoom.destroy();
   server.close();
 
-  console.log('\n>>> ALL 17 MULTIPLAYER E2E TESTS PASSED WITH 100% SUCCESS! <<<');
+  console.log('\n>>> ALL 22 MULTIPLAYER E2E TESTS PASSED WITH 100% SUCCESS! <<<');
   process.exit(0);
 }
 

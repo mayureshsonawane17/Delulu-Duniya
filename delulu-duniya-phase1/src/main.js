@@ -15,6 +15,9 @@ import { UIManager } from './ui/UIManager.js';
 import { TrafficManager } from './world/TrafficManager.js';
 import { PedestrianManager } from './world/PedestrianManager.js';
 import { InteriorManager } from './world/InteriorManager.js';
+import { NPCManager } from './world/NPCManager.js';
+import { DeliveryManager } from './missions/DeliveryManager.js';
+import { BountyBoardManager } from './missions/BountyBoardManager.js';
 
 const $ = (id) => document.getElementById(id);
 const container = $('game');
@@ -100,6 +103,28 @@ const multiplayerClient = new MultiplayerClient({
 
 // 7. Mini-Games Framework
 const minigameManager = new MinigameManager(scene, audioManager, multiplayerClient, showToast);
+
+// 7b. Interactive NPCs, Delivery Missions & Daily Bounty Board
+let deliveryManager;
+let bountyBoardManager;
+const npcManager = new NPCManager(scene, audioManager, (action, payload) => {
+  if (action === 'open_delivery_menu') {
+    if (deliveryManager) deliveryManager.openSelectionMenu();
+  } else if (action === 'open_bounty_board') {
+    if (bountyBoardManager) bountyBoardManager.open();
+  } else if (action === 'start_racing') {
+    minigameManager.startRace(player, vehicleManager);
+  } else if (action === 'start_fishing') {
+    minigameManager.startFishing();
+  } else if (action === 'start_arcade') {
+    minigameManager.startArcadeArena(player);
+  } else if (action === 'focus_football') {
+    showToast('⚽ Head over to the caged Football Arena in the Park District!');
+  }
+});
+
+deliveryManager = new DeliveryManager(scene, audioManager, multiplayerClient, showToast);
+bountyBoardManager = new BountyBoardManager(scene, audioManager, multiplayerClient, showToast);
 
 // 8. Player Setup
 const player = new THREE.Group();
@@ -246,6 +271,20 @@ function updateHUD() {
     $('bottomHint').textContent = `[E] ${nearDoor.type === 'enter' ? 'ENTER' : 'EXIT'} ${nearDoor.venue.toUpperCase()}`;
     return;
   }
+  const deliveryTarget = deliveryManager ? deliveryManager.getCurrentTarget() : null;
+  if (deliveryTarget && Math.hypot(player.position.x - deliveryTarget.x, player.position.z - deliveryTarget.z) <= 3.8) {
+    $('bottomHint').textContent = deliveryManager.stage === 0 ? `[E] PICK UP PACKAGE` : `[E] DELIVER PACKAGE`;
+    return;
+  }
+  const nearNPC = npcManager ? npcManager.getNearestNPC(player.position, 3.4) : null;
+  if (nearNPC) {
+    $('bottomHint').textContent = `[E] TALK TO ${nearNPC.npc.name.toUpperCase()} (${nearNPC.npc.role.toUpperCase()})`;
+    return;
+  }
+  if (bountyBoardManager && bountyBoardManager.checkInteraction(player.position)) {
+    $('bottomHint').textContent = `[E] VIEW DAILY BOUNTIES`;
+    return;
+  }
   $('bottomHint').textContent = pointerLocked
     ? isDriving ? 'Driving · Press V for camera · E to exit · H for horn' : 'Explore the city · Press V for camera · G for Garage'
     : 'Click the world to capture mouse · Explore the city';
@@ -303,6 +342,18 @@ document.addEventListener('mousemove', (e) => {
 // Key bindings
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
+    if (npcManager && npcManager.isDialogueOpen) {
+      npcManager.closeDialogue();
+      return;
+    }
+    if (bountyBoardManager && bountyBoardManager.isOpen) {
+      bountyBoardManager.close();
+      return;
+    }
+    if (deliveryManager && deliveryManager.isSelectionOpen) {
+      deliveryManager.closeSelectionMenu();
+      return;
+    }
     if (minigameManager.activeGame) {
       minigameManager.forfeitActiveGame(player, vehicleManager, character);
     }
@@ -353,6 +404,15 @@ document.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => keysDown.clear());
 
 function handleInteract() {
+  if (npcManager && npcManager.isDialogueOpen) {
+    npcManager.closeDialogue();
+    return;
+  }
+  if (bountyBoardManager && bountyBoardManager.isOpen) {
+    bountyBoardManager.close();
+    return;
+  }
+
   // If currently driving, exit vehicle
   if (vehicleManager.activeVehicle) {
     const v = vehicleManager.exitVehicle(player, character);
@@ -362,6 +422,24 @@ function handleInteract() {
       showToast('Exited vehicle');
       updateHUD();
     }
+    return;
+  }
+
+  // Check delivery mission pickup or dropoff interaction
+  if (deliveryManager && deliveryManager.checkInteraction(player.position)) {
+    return;
+  }
+
+  // Check nearest NPC interaction
+  const nearNPC = npcManager ? npcManager.getNearestNPC(player.position, 3.4) : null;
+  if (nearNPC) {
+    npcManager.openDialogue(nearNPC.npc);
+    return;
+  }
+
+  // Check daily bounty board interaction
+  if (bountyBoardManager && bountyBoardManager.checkInteraction(player.position)) {
+    bountyBoardManager.open();
     return;
   }
 
@@ -480,7 +558,19 @@ function updatePlayer(dt) {
 
   // Check interaction prompts
   const nearbyCar = vehicleManager.getNearestVehicle(player.position, 3.8);
-  if (nearbyCar) {
+  const nearNPC = npcManager ? npcManager.getNearestNPC(player.position, 3.4) : null;
+  const isNearBounty = bountyBoardManager ? bountyBoardManager.checkInteraction(player.position) : false;
+  const deliveryTarget = deliveryManager ? deliveryManager.getCurrentTarget() : null;
+  const isNearDelivery = deliveryTarget && Math.hypot(player.position.x - deliveryTarget.x, player.position.z - deliveryTarget.z) <= 3.8;
+
+  if (isNearDelivery) {
+    const prompt = deliveryManager.stage === 0 ? `[E] PICK UP PACKAGE` : `[E] DELIVER PACKAGE`;
+    uiManager.showInteractionPrompt(prompt);
+  } else if (nearNPC) {
+    uiManager.showInteractionPrompt(`[E] TALK TO ${nearNPC.npc.name.toUpperCase()}`);
+  } else if (isNearBounty) {
+    uiManager.showInteractionPrompt(`[E] VIEW DAILY BOUNTIES`);
+  } else if (nearbyCar) {
     uiManager.showInteractionPrompt(`[E] DRIVE ${nearbyCar.config.name.toUpperCase()}`);
   } else {
     let locPrompt = null;
@@ -539,6 +629,8 @@ function animate() {
   }
   trafficManager.update(dt, player.position, vehicleManager.vehicles);
   pedestrianManager.update(dt, player.position, vehicleManager.vehicles);
+  npcManager.update(dt, player.position);
+  deliveryManager.update(dt, player.position);
   remotePlayerManager.update(dt, player.position);
   minigameManager.update(dt, player, vehicleManager, keysDown);
   updateCamera(dt);
@@ -550,7 +642,8 @@ function animate() {
     player.rotation.y,
     remotePlayerManager.getPlayerList(),
     vehicleManager.vehicles.map((v) => ({ x: v.position.x, z: v.position.z })),
-    cityManager.interactiveLocations
+    cityManager.interactiveLocations,
+    deliveryManager.getCurrentTarget()
   );
 
   // F3 Debug

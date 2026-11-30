@@ -216,4 +216,138 @@ export class DevJsonStorage {
     this.save();
     return { coins, xp, player: p };
   }
+
+  ensureDailyBounties(p) {
+    const today = new Date().toISOString().slice(0, 10);
+    if (!p.dailyBounties || p.dailyBounties.date !== today) {
+      p.dailyBounties = {
+        date: today,
+        quests: [
+          {
+            id: 'bounty_race_' + today,
+            type: 'race',
+            title: 'Street Racing Contender',
+            description: 'Complete 1 Street Race in the Entertainment District.',
+            category: 'RACING',
+            categoryColor: '#00d2ff',
+            progress: 0,
+            target: 1,
+            xp: 250,
+            coins: 150,
+            claimed: false,
+          },
+          {
+            id: 'bounty_football_' + today,
+            type: 'football_goal',
+            title: 'Street Football Striker',
+            description: 'Score 2 Goals into the caged court nets.',
+            category: 'FOOTBALL',
+            categoryColor: '#52b788',
+            progress: 0,
+            target: 2,
+            xp: 200,
+            coins: 120,
+            claimed: false,
+          },
+          {
+            id: 'bounty_courier_' + today,
+            type: 'delivery',
+            title: 'Delulu City Dispatcher',
+            description: 'Fulfill 2 courier delivery contracts.',
+            category: 'DELIVERY',
+            categoryColor: '#ffb703',
+            progress: 0,
+            target: 2,
+            xp: 260,
+            coins: 160,
+            claimed: false,
+          },
+        ],
+      };
+      this.save();
+    }
+    return p.dailyBounties;
+  }
+
+  getDailyBounties(playerId) {
+    const p = this.getOrCreatePlayer(playerId);
+    const bounties = this.ensureDailyBounties(p);
+    return {
+      date: bounties.date,
+      quests: bounties.quests,
+    };
+  }
+
+  incrementDailyBounty(playerId, type, amount = 1) {
+    const p = this.getOrCreatePlayer(playerId);
+    const bounties = this.ensureDailyBounties(p);
+    let newlyCompleted = [];
+
+    bounties.quests.forEach((q) => {
+      if (q.type === type && !q.claimed && q.progress < q.target) {
+        q.progress = Math.min(q.target, q.progress + amount);
+        if (q.progress >= q.target) {
+          newlyCompleted.push(q);
+        }
+      }
+    });
+
+    if (bounties.quests.some((q) => q.type === type)) {
+      this.save();
+    }
+
+    return newlyCompleted;
+  }
+
+  claimDailyBounty(playerId, questId) {
+    const p = this.getOrCreatePlayer(playerId);
+    const bounties = this.ensureDailyBounties(p);
+    const quest = bounties.quests.find((q) => q.id === questId);
+
+    if (!quest) {
+      return { success: false, message: 'Bounty not found' };
+    }
+    if (quest.claimed) {
+      return { success: false, message: 'Bounty already claimed' };
+    }
+    if (quest.progress < quest.target) {
+      return { success: false, message: 'Bounty requirements not met' };
+    }
+
+    quest.claimed = true;
+    this.addXpAndCoins(playerId, quest.xp, quest.coins);
+    this.save();
+
+    return {
+      success: true,
+      xp: quest.xp,
+      coins: quest.coins,
+      quest,
+      quests: bounties.quests,
+      player: p,
+    };
+  }
+
+  recordDeliveryResult(playerId, difficulty = 'easy', missionId = null) {
+    const p = this.getOrCreatePlayer(playerId);
+    let xp = REWARDS.DELIVERY_EASY_XP || 100;
+    let coins = REWARDS.DELIVERY_EASY_COINS || 60;
+
+    if (difficulty === 'medium') {
+      xp = REWARDS.DELIVERY_MEDIUM_XP || 220;
+      coins = REWARDS.DELIVERY_MEDIUM_COINS || 130;
+    } else if (difficulty === 'hard') {
+      xp = REWARDS.DELIVERY_HARD_XP || 380;
+      coins = REWARDS.DELIVERY_HARD_COINS || 240;
+    }
+
+    if (!p.stats) p.stats = {};
+    p.stats.deliveriesCompleted = (p.stats.deliveriesCompleted || 0) + 1;
+
+    this.addXpAndCoins(playerId, xp, coins);
+    const completedBounties = this.incrementDailyBounty(playerId, 'delivery', 1);
+
+    this.save();
+    return { xp, coins, player: p, completedBounties };
+  }
 }

@@ -29,12 +29,17 @@
 | **Phase 21** | Vehicle & Character Polish | DONE | Visible seated driver avatar inside car cabin and on motorcycle; first-person cockpit camera positioned at driver's eye level looking through windshield with dashboard and steering wheel; functional forward-projecting night headlight spotlights. |
 | **Phase 22** | Walkable Interiors | DONE | 4 detailed interior venues (Arcade Zone, Custom Garage, Racing Hub, Underground Boxing Club) built with interior walls and colliders; smooth doorway fade-to-black transitions with exact exterior return coordinates. |
 | **Phase 23** | Production Deployment & Containerization | DONE | Multi-stage `Dockerfile` (Vite build + production server runtime); `docker-compose.yml` (game-server + PostgreSQL container with healthchecks and persistent volumes); `.env.production` template; retry logic for PostgreSQL connection with automatic fallback. |
+| **Phase 24** | Interactive NPC System & Dynamic Dialogue Trees | DONE | `NPCManager.js` with 7 unique stylized NPCs across districts; overhead billboard badges; subtle breathing and head-tracking towards player within 8m; translucent neon dialogue UI modal with player choice buttons and Escape key closing. |
+| **Phase 25** | Courier Delivery Mission System | DONE | `DeliveryManager.js` with 6 district-spanning delivery contracts across Easy, Medium, and Hard; pickup package interaction -> dropoff destination interaction; active Quest Tracker on HUD with live distance & countdown timer; 3D hovering package mesh & rotating vertical light pillar beacon; multi-stop route support. |
+| **Phase 26** | Daily Bounty Board & Civic Kiosk | DONE | `BountyBoardManager.js` with physical 3D electronic kiosk in Downtown Civic Plaza (`x: -10, z: 15`); neon marquee & billboard sprite; daily quest pool with real-time progression tracking tied to minigames and deliveries; server-side daily reset & claim validation. |
+| **Phase 27** | Pulsing GPS Minimap Waypoints | DONE | `Minimap.js` updated with section 7b to render pulsing radar rings and diamond icons pointing to active delivery pickup and dropoff waypoints in real time. |
+| **Phase 28** | Server-Authoritative Mission & Bounty Validation | DONE | `WorldRoom.js`, `DevJsonStorage.js`, and `PostgresStorage.js` updated with anti-cheat distance and timer checks, daily challenge tracking, bounty claim validation, and database persistence. |
 
 ---
 
 ### Verification Summary
-- **Client Build**: `npm run build` compiles Vite client bundle in ~550ms with 0 errors.
-- **E2E Multiplayer Tests**: `npm test` runs 17 automated integration tests with 3 concurrent WebSocket clients — 100% PASS.
+- **Client Build**: `npm run build` compiles Vite client bundle in ~650ms with 0 errors.
+- **E2E Multiplayer Tests**: `npm test` runs 22 automated integration tests with 3 concurrent WebSocket clients — 100% PASS.
 - **Asset Integrity**: Character model `player.glb` verified in Three.js (all 7 clips mapped 1:1, root motion stripped, height normalized, 6 partitioned material groups).
 - **Production Server & Hosting**: `node server/src/index.js` serves both API/WebSocket backend and static frontend bundle with HTTP 200 health check.
 - **Run Command**: `npm run dev` starts both the game server (:2567) and Vite client (:5173).

@@ -29,6 +29,14 @@ export const NETWORK_MESSAGES = {
   PROFILE_UPDATE: 'profile_update',
   CLAIM_DAILY: 'claim_daily',
   PURCHASE_ITEM: 'purchase_item',
+
+  // Missions & Daily Bounties
+  DELIVERY_ACCEPT: 'delivery_accept',
+  DELIVERY_PICKUP: 'delivery_pickup',
+  DELIVERY_COMPLETE: 'delivery_complete',
+  DELIVERY_ABANDON: 'delivery_abandon',
+  DAILY_BOUNTIES_GET: 'daily_bounties_get',
+  DAILY_BOUNTY_CLAIM: 'daily_bounty_claim',
 };
 
 export const REWARDS = {
@@ -48,6 +56,14 @@ export const REWARDS = {
   DRONE_RACE_WIN_COINS: 250,
   DAILY_REWARD_COINS: 250,
   DAILY_REWARD_XP: 500,
+
+  // Delivery Missions
+  DELIVERY_EASY_XP: 100,
+  DELIVERY_EASY_COINS: 60,
+  DELIVERY_MEDIUM_XP: 220,
+  DELIVERY_MEDIUM_COINS: 130,
+  DELIVERY_HARD_XP: 380,
+  DELIVERY_HARD_COINS: 240,
 };
 
 export const LEVEL_CURVE = (level) => Math.floor(250 * Math.pow(level, 1.45));

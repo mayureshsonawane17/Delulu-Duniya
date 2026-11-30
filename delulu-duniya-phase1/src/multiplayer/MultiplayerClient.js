@@ -144,10 +144,10 @@ export class MultiplayerClient {
     }
   }
 
-  sendMovement(x, y, z, yaw, speed, animState, drivingVehicleId = null) {
+  sendMovement(x, y, z, yaw, speed, animState, drivingVehicleId = null, isTeleport = false) {
     if (!this.isConnected || !this.ws || this.ws.readyState !== 1) return;
     const now = performance.now();
-    if (now - this.lastSendTime < this.sendInterval) return;
+    if (!isTeleport && now - this.lastSendTime < this.sendInterval) return;
     this.lastSendTime = now;
 
     this.send({
@@ -159,6 +159,7 @@ export class MultiplayerClient {
       speed,
       animState,
       drivingVehicleId,
+      isTeleport,
     });
   }
 
@@ -245,6 +246,49 @@ export class MultiplayerClient {
 
   leaveArcadeArena() {
     this.send({ type: 'arcade_leave' });
+  }
+
+  // Delivery Mission Actions
+  sendDeliveryAccept(contract) {
+    this.send({
+      type: 'delivery_accept',
+      missionId: contract.id,
+      difficulty: contract.difficulty,
+      timeLimit: contract.timeLimit,
+      pickupPos: contract.pickupPos,
+      destinationPos: contract.destinationPos,
+      stops: contract.stops || null,
+    });
+  }
+
+  sendDeliveryPickup(contract) {
+    this.send({
+      type: 'delivery_pickup',
+      missionId: contract.id,
+    });
+  }
+
+  sendDeliveryComplete(contract) {
+    this.send({
+      type: 'delivery_complete',
+      missionId: contract.id,
+    });
+  }
+
+  sendDeliveryAbandon(contractId) {
+    this.send({
+      type: 'delivery_abandon',
+      missionId: contractId,
+    });
+  }
+
+  // Daily Bounties
+  getDailyBounties() {
+    this.send({ type: 'daily_bounties_get' });
+  }
+
+  claimDailyBounty(questId) {
+    this.send({ type: 'daily_bounty_claim', questId });
   }
 
   send(obj) {

@@ -52,13 +52,44 @@ Open **`http://localhost:5173`** in your browser.
 | **Right Click** / <kbd>F</kbd> | Guard / Block incoming strikes (reduces damage by 75%) |
 | <kbd>Left Shift</kbd> | Sprint on foot / Drone descend |
 | <kbd>Space</kbd> | Jump on foot / Handbrake drift in vehicle / Drone ascend / Bowling power charge |
-| <kbd>E</kbd> | **Interact** (Enter/exit vehicles, join mini-games, enter/exit venue doors) |
+| <kbd>E</kbd> | **Interact** (Talk to NPCs, view Daily Bounties, accept/deliver packages, drive cars, join mini-games, use doors) |
 | <kbd>V</kbd> | Switch camera (1st / 3rd person on foot; Chase / Cockpit / Far in vehicle) |
 | <kbd>G</kbd> | Open **Garage & Wardrobe Shop** |
 | <kbd>H</kbd> | Honk vehicle horn |
 | <kbd>Enter</kbd> | Open in-game chat box |
 | <kbd>F3</kbd> | Toggle debug overlay (FPS, draw calls, triangles, position) |
-| <kbd>Esc</kbd> | Forfeit/exit active mini-game / release mouse pointer lock |
+| <kbd>Esc</kbd> | Close dialogue / bounty board / forfeit active mini-game / release mouse pointer lock |
+
+---
+
+## The Living City: Missions, NPCs & Daily Bounties
+
+### 1. Interactive NPCs with Dynamic Dialogue
+Seven unique non-player characters inhabit Delulu Duniya, featuring overhead 3D billboard badges, natural head-tracking within 8m, and branching dialogue choices:
+- **Marcus Vance (Delivery Manager)**: Downtown Delulu Tower Plaza — Offers courier delivery contracts.
+- **Roxie Spark (Racing Enthusiast)**: Neon Entertainment Race Arch — Guides racers to the starting grid.
+- **Coach Briggs (Football Coach)**: Entertainment Football Court — Runs street football drills.
+- **Dexter Pixel (Arcade Manager)**: Neon Arcade Pavilion — Manages combat training and scoreboards.
+- **Old Man Finn (Fisherman)**: Emerald Lake Pier — Shares fishing tips and lake secrets.
+- **Maya Lin (City Guide)**: Downtown Civic Center Plaza — Welcomes newcomers to the 5 districts.
+- **Commander Vance (Daily Quest Coordinator)**: Downtown Civic Plaza — Stations at the electronic Bounty Board.
+
+### 2. Courier Delivery Missions & GPS Tracking
+Take on six delivery contracts across the city with dynamic difficulties:
+- **Downtown Corporate Dispatches** (Easy, 75s): Delulu Tower Lobby $\rightarrow$ Civic Offices Reception.
+- **Oakwood Gourmet Express** (Easy, 90s): Central Plaza Kiosk $\rightarrow$ Oakwood Residences Block A.
+- **Neon VIP Lounge Parcel** (Medium, 90s): Arcade Arena Ticket Booth $\rightarrow$ Bowling Lounge VIP Desk.
+- **Bayview Drone Replacement Cores** (Medium, 100s): Customs Garage Tool Bay $\rightarrow$ Drone Circuit Pit Launch.
+- **Emerald Lake Angler Tackle** (Medium, 110s): Plaza Supply Bench $\rightarrow$ Lake Fishing Pier.
+- **Grand Metropolis Multi-Stop Courier** (Hard, 180s): 3-stop courier route through Oakwood, Race Hub, and Bayview Freight.
+- **Active Quest Tracker HUD**: Displays live countdown timer, target destination, distance in meters, and abandon button.
+- **3D World Markers & Minimap GPS**: Hovering animated 3D package, vertical cyan light pillar, and live pulsing GPS waypoint on the minimap.
+
+### 3. Downtown Daily Bounty Board
+Approach the physical electronic kiosk in Downtown Civic Plaza (`x: -10, z: 15`):
+- Features 3 generated daily challenges linked to activities (Street Racing, Courier Deliveries, Street Football, Bowling, Drone Racing, Parkour).
+- Real-time progress bars and 24-hour reset countdown.
+- Server-authoritative anti-cheat validation and instant XP/Coin claim rewards.
 
 ---
 
@@ -79,6 +110,30 @@ Open **`http://localhost:5173`** in your browser.
 3. **Oakwood Residential (North-East)**: Warm brick apartment blocks, courtyards, quiet residential parking stalls.
 4. **Bayview Industrial (South-West)**: Freight warehouses, colorful shipping container stacks, vehicle test tracks, Cyber Drone Circuit launch pad.
 5. **Emerald Lakeside Park (South-East)**: Central park lake, wooden fishing pier, rooftop parkour obstacle course, lush green lawns.
+
+---
+
+## Living City: Missions, Interactive NPCs & Daily Bounties
+
+- **7 Interactive NPCs**:
+  - **Malik (Logistics Dispatcher)** — Downtown Civic Plaza (`x: 12, z: 20`): Contracts delivery runs and parcel logistics.
+  - **Viper (Street Racing Organizer)** — Entertainment District (`x: -160, z: -150`): Launches high-stakes street races.
+  - **Coach Jax (Street Football Coach)** — Park District (`x: 65, z: 90`): Oversees matches in the caged football court.
+  - **Pixel (Arcade Champion)** — Entertainment Arcade (`x: -120, z: -115`): Manages the Neon Arcade holographic arena.
+  - **Old Man Finn (Lake Angler)** — Emerald Lake Pier (`x: 140, z: 110`): Offers fishing tips and tranquil lake advice.
+  - **Aria (Metropolis Guide)** — Downtown Central Square (`x: 0, z: 18`): Welcomes newcomers and provides city orientation.
+  - **Kavya (Civic Bounty Coordinator)** — Civic Plaza Kiosk (`x: -12, z: 17`): Manages the Daily Bounty Board and community challenges.
+- **Courier Delivery Mission System**:
+  - 6 multi-district delivery contracts across Easy, Medium, and Hard tiers.
+  - Active Quest Tracker HUD widget displaying live countdown timer, objective details, distance in meters, and abandon option.
+  - 3D visual markers: hovering animated package mesh for pickup, vertical glowing light pillar and ground ring for dropoff.
+  - Minimap GPS waypoint: pulsing neon beacon with directional diamond icon guiding player to the active target.
+- **Downtown Daily Bounty Board**:
+  - Physical 3D electronic kiosk with neon marquee and billboard in Downtown Civic Plaza (`x: -10, z: 15`).
+  - 3 generated daily challenges linked to minigames, racing, and deliveries with server-side tracking, daily reset, and claimable rewards.
+- **Server-Authoritative Anti-Cheat**:
+  - Validates package pickup and dropoff coordinates against player position ($dist \le 10.0\text{ m}$).
+  - Enforces strict elapsed timer validation ($elapsed \le timeLimit + 10\text{s}$).
 
 ---
 
@@ -116,6 +171,16 @@ The game includes a pre-built character model at `public/assets/characters/playe
 ```bash
 npm run build:character
 ```
+
+---
+
+## Automated Testing
+
+To run the complete automated 22-test multiplayer E2E suite:
+```bash
+npm test
+```
+Verifies concurrent client connections, player movement synchronization, vehicle driving sync, real-time chat, minigame rewards, 1v1 boxing matches, arcade combat, multi-car street races, delivery mission lifecycles, and daily bounty reward claims.
 
 ---
 
