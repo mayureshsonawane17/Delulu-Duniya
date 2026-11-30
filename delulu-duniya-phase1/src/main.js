@@ -18,6 +18,9 @@ import { InteriorManager } from './world/InteriorManager.js';
 import { NPCManager } from './world/NPCManager.js';
 import { DeliveryManager } from './missions/DeliveryManager.js';
 import { BountyBoardManager } from './missions/BountyBoardManager.js';
+import { FullScreenMap } from './ui/FullScreenMap.js';
+import { SettingsManager } from './ui/SettingsManager.js';
+import { RadioWidget } from './ui/RadioWidget.js';
 
 const $ = (id) => document.getElementById(id);
 const container = $('game');
@@ -154,6 +157,29 @@ const uiManager = new UIManager({
   showToast,
 });
 
+// 10b. Full-Screen Interactive City Map & GPS
+const fullScreenMap = new FullScreenMap(scene, audioManager, showToast);
+
+// 10c. In-Vehicle Radio Widget
+const radioWidget = new RadioWidget(audioManager);
+
+// 10d. Comprehensive Settings Manager
+const settingsManager = new SettingsManager({
+  audioManager,
+  renderer,
+  scene,
+  camera,
+  showToast,
+  onSettingsChange: (changed) => {
+    if (changed.controls) {
+      keybinds = { ...defaults, ...changed.controls };
+    }
+    if (changed.mouse) {
+      sensitivity = changed.mouse.sensitivity || 1.0;
+    }
+  },
+});
+
 // Movement and collision controls
 const keysDown = new Set();
 const defaults = {
@@ -167,14 +193,17 @@ const defaults = {
   interact: 'KeyE',
   garage: 'KeyG',
   horn: 'KeyH',
+  map: 'KeyM',
+  radio: 'KeyR',
+  settings: 'KeyP',
 };
-let keybinds = { ...defaults };
+let keybinds = { ...defaults, ...settingsManager.settings.controls };
 let velocityY = 0;
 let grounded = true;
 let cameraMode = 'third';
 let yaw = 0;
 let pitch = -0.12;
-let sensitivity = 1;
+let sensitivity = settingsManager.settings.mouse.sensitivity || 1.0;
 let pointerLocked = false;
 let moveSpeed = 0;
 let horizontalSpeed = 0;
@@ -285,8 +314,14 @@ function updateHUD() {
     $('bottomHint').textContent = `[E] VIEW DAILY BOUNTIES`;
     return;
   }
+  const customWp = fullScreenMap ? fullScreenMap.customWaypoint : null;
+  if (customWp) {
+    const dist = Math.hypot(player.position.x - customWp.x, player.position.z - customWp.z);
+    $('bottomHint').textContent = `🎯 GPS DESTINATION: ${customWp.name} (${dist.toFixed(0)}m away)`;
+    return;
+  }
   $('bottomHint').textContent = pointerLocked
-    ? isDriving ? 'Driving · Press V for camera · E to exit · H for horn' : 'Explore the city · Press V for camera · G for Garage'
+    ? isDriving ? 'Driving · Press V for camera · E to exit · H for horn · R for Radio' : 'Explore the city · Press V for camera · G for Garage · M for Map · P for Settings'
     : 'Click the world to capture mouse · Explore the city';
 }
 
@@ -342,6 +377,14 @@ document.addEventListener('mousemove', (e) => {
 // Key bindings
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Escape') {
+    if (fullScreenMap && fullScreenMap.isOpen) {
+      fullScreenMap.close();
+      return;
+    }
+    if (settingsManager && settingsManager.isOpen) {
+      settingsManager.close();
+      return;
+    }
     if (npcManager && npcManager.isDialogueOpen) {
       npcManager.closeDialogue();
       return;
@@ -364,6 +407,18 @@ document.addEventListener('keydown', (e) => {
 
   if (e.code === keybinds.camera) toggleCamera();
   if (e.code === keybinds.garage) uiManager.openShop(multiplayerClient.profile);
+  if (e.code === keybinds.map) {
+    if (fullScreenMap.isOpen) fullScreenMap.close();
+    else fullScreenMap.open(player.position.x, player.position.z);
+  }
+  if (e.code === keybinds.settings) {
+    if (settingsManager.isOpen) settingsManager.close();
+    else settingsManager.open();
+  }
+  if (e.code === keybinds.radio && vehicleManager.activeVehicle) {
+    const station = audioManager.cycleRadioStation();
+    showToast(`📻 Radio: ${station.name}`);
+  }
 
   // Bowling controls
   if (minigameManager.activeGame === 'bowling') {
@@ -418,6 +473,8 @@ function handleInteract() {
     const v = vehicleManager.exitVehicle(player, character);
     if (v) {
       audioManager.stopEngine();
+      audioManager.onVehicleExit();
+      radioWidget.hide();
       multiplayerClient.sendVehicleExit(v.id, player.position.x, player.position.z);
       showToast('Exited vehicle');
       updateHUD();
@@ -455,6 +512,8 @@ function handleInteract() {
   if (nearbyCar) {
     vehicleManager.enterVehicle(nearbyCar, player, character);
     audioManager.startEngine();
+    audioManager.onVehicleEnter();
+    radioWidget.show();
     multiplayerClient.sendVehicleEnter(nearbyCar.id);
     showToast(`Driving ${nearbyCar.config.name}`);
     updateHUD();
@@ -594,26 +653,65 @@ function updatePlayer(dt) {
   );
 }
 
-// Settings modal
-function setupSettings() {
-  $('settingsButton').addEventListener('click', () => {
-    document.exitPointerLock?.();
-    $('settings').classList.remove('hidden');
-    if (audioManager) audioManager.playUIClick();
-  });
+// Settings and Map buttons
+function setupHeaderButtons() {
+  const settingsBtn = $('settingsButton');
+  if (settingsBtn) {
+    settingsBtn.addEventListener('click', () => {
+      document.exitPointerLock?.();
+      if (settingsManager) {
+        if (settingsManager.isOpen) settingsManager.close();
+        else settingsManager.open();
+      }
+      if (audioManager) audioManager.playUIClick();
+    });
+  }
+
+  const mapBtn = $('mapButton');
+  if (mapBtn) {
+    mapBtn.addEventListener('click', () => {
+      document.exitPointerLock?.();
+      if (fullScreenMap) {
+        if (fullScreenMap.isOpen) fullScreenMap.close();
+        else fullScreenMap.open(player.position.x, player.position.z);
+      }
+      if (audioManager) audioManager.playUIClick();
+    });
+  }
+
+  // Clicking the minimap opens the full map
+  const minimapEl = $('hud')?.querySelector('.mini-map');
+  if (minimapEl) {
+    minimapEl.style.cursor = 'pointer';
+    minimapEl.setAttribute('title', 'Click to open Full City Map (M)');
+    minimapEl.addEventListener('click', () => {
+      document.exitPointerLock?.();
+      if (fullScreenMap) {
+        if (fullScreenMap.isOpen) fullScreenMap.close();
+        else fullScreenMap.open(player.position.x, player.position.z);
+      }
+      if (audioManager) audioManager.playUIClick();
+    });
+  }
+
   $('closeSettings').addEventListener('click', () => $('settings').classList.add('hidden'));
   $('doneSettings').addEventListener('click', () => $('settings').classList.add('hidden'));
   $('cameraToggle').addEventListener('click', toggleCamera);
   $('sensitivity').addEventListener('input', (e) => (sensitivity = Number(e.target.value)));
 }
-setupSettings();
+setupHeaderButtons();
 
 // Render loop
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.04);
 
-  if ($('settings').classList.contains('hidden') && uiManager.shopModal.classList.contains('hidden')) {
+  const isPaused = (settingsManager && settingsManager.isOpen) ||
+                   (fullScreenMap && fullScreenMap.isOpen) ||
+                   !$('settings').classList.contains('hidden') ||
+                   !uiManager.shopModal.classList.contains('hidden');
+
+  if (!isPaused) {
     updatePlayer(dt);
     if (!vehicleManager.activeVehicle) {
       animInput.grounded = grounded;
@@ -635,7 +733,21 @@ function animate() {
   minigameManager.update(dt, player, vehicleManager, keysDown);
   updateCamera(dt);
 
+  // Dynamic Location Ambient Audio
+  audioManager.updateAmbient(player.position.x, player.position.z, dayNightCycle.isNighttime);
+
+  // Full-Screen Map update
+  fullScreenMap.update(
+    dt,
+    player.position.x,
+    player.position.z,
+    player.rotation.y,
+    remotePlayerManager.getPlayerList(),
+    deliveryManager ? deliveryManager.getCurrentTarget() : null
+  );
+
   // Dynamic Minimap update
+  const activeWp = fullScreenMap.getActiveWaypoint(deliveryManager ? deliveryManager.getCurrentTarget() : null);
   minimap.update(
     player.position.x,
     player.position.z,
@@ -643,7 +755,7 @@ function animate() {
     remotePlayerManager.getPlayerList(),
     vehicleManager.vehicles.map((v) => ({ x: v.position.x, z: v.position.z })),
     cityManager.interactiveLocations,
-    deliveryManager.getCurrentTarget()
+    activeWp
   );
 
   // F3 Debug

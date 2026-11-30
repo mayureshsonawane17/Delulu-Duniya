@@ -34,12 +34,18 @@
 | **Phase 26** | Daily Bounty Board & Civic Kiosk | DONE | `BountyBoardManager.js` with physical 3D electronic kiosk in Downtown Civic Plaza (`x: -10, z: 15`); neon marquee & billboard sprite; daily quest pool with real-time progression tracking tied to minigames and deliveries; server-side daily reset & claim validation. |
 | **Phase 27** | Pulsing GPS Minimap Waypoints | DONE | `Minimap.js` updated with section 7b to render pulsing radar rings and diamond icons pointing to active delivery pickup and dropoff waypoints in real time. |
 | **Phase 28** | Server-Authoritative Mission & Bounty Validation | DONE | `WorldRoom.js`, `DevJsonStorage.js`, and `PostgresStorage.js` updated with anti-cheat distance and timer checks, daily challenge tracking, bounty claim validation, and database persistence. |
+| **Phase 29** | Full-Screen Interactive City Map & GPS Navigation | DONE | `FullScreenMap.js` with shortcut <kbd>M</kbd>, interactive pan/zoom, center-on-player, 5 district borders, road networks, POI/NPC filters, and click-to-set custom GPS waypoint with 3D light pillar and auto-arrival detection. |
+| **Phase 30** | Complete Settings & Controls Rebinding Menu | DONE | `SettingsManager.js` with shortcut <kbd>P</kbd>, tabbed UI (Audio, Graphics, Controls, Mouse), WebAudio volume bus sliders, quality presets, interactive key rebinding with conflict swapping, and `localStorage` persistence. |
+| **Phase 31** | In-Vehicle Radio System & Visualizer HUD | DONE | `RadioWidget.js` and `AudioManager.js` with 5 procedural radio stations (DELULU LO-FI, CYBER SYNTHWAVE, STREET BEATS, NIGHT DRIVE, RADIO OFF), procedural WebAudio synthesizers, and animated EQ visualizer bars; hotkey <kbd>R</kbd>. |
+| **Phase 32** | Location-Aware Ambient City Soundscapes | DONE | Positional WebAudio ambient soundscapes dynamically cross-fading based on player coordinates (Downtown traffic hum, Lake water lap, Arcade synth buzz, Industrial rumble, Nighttime crickets). |
+| **Phase 33** | Production Hardening, Multi-Platform Deployment & Load Testing | DONE | Enhanced `/health` API with memory metrics, `SIGTERM` graceful shutdown, Render/Railway/Fly deployment configs, and automated 20-client concurrent load test (`scripts/test-stress-load.js`) sustaining 299 pkts/sec. |
 
 ---
 
 ### Verification Summary
 - **Client Build**: `npm run build` compiles Vite client bundle in ~650ms with 0 errors.
 - **E2E Multiplayer Tests**: `npm test` runs 22 automated integration tests with 3 concurrent WebSocket clients — 100% PASS.
+- **Stress & Load Tests**: `node scripts/test-stress-load.js` tests 20 concurrent simulated clients — 100% PASS (299 pkts/sec sustained).
 - **Asset Integrity**: Character model `player.glb` verified in Three.js (all 7 clips mapped 1:1, root motion stripped, height normalized, 6 partitioned material groups).
 - **Production Server & Hosting**: `node server/src/index.js` serves both API/WebSocket backend and static frontend bundle with HTTP 200 health check.
 - **Run Command**: `npm run dev` starts both the game server (:2567) and Vite client (:5173).

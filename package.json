@@ -10,7 +10,8 @@
     "dev:client": "cd delulu-duniya-phase1 && npm run dev",
     "build": "cd delulu-duniya-phase1 && npm run build",
     "build:character": "/Applications/Blender.app/Contents/MacOS/Blender -b -P build_delulu_player.py/build_delulu_player.py",
-    "test": "node scripts/test-multiplayer-e2e.js"
+    "test": "node scripts/test-multiplayer-e2e.js",
+    "test:stress": "node scripts/test-stress-load.js"
   },
   "dependencies": {
     "express": "^5.3.0",

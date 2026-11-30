@@ -54,6 +54,9 @@ Open **`http://localhost:5173`** in your browser.
 | <kbd>Space</kbd> | Jump on foot / Handbrake drift in vehicle / Drone ascend / Bowling power charge |
 | <kbd>E</kbd> | **Interact** (Talk to NPCs, view Daily Bounties, accept/deliver packages, drive cars, join mini-games, use doors) |
 | <kbd>V</kbd> | Switch camera (1st / 3rd person on foot; Chase / Cockpit / Far in vehicle) |
+| <kbd>M</kbd> | Open **Full-Screen Interactive City Map & GPS** |
+| <kbd>R</kbd> | Cycle **In-Vehicle Radio Stations** (5 procedural music channels) |
+| <kbd>P</kbd> | Open **Game Settings Menu** (Audio, Graphics, Controls, Mouse) |
 | <kbd>G</kbd> | Open **Garage & Wardrobe Shop** |
 | <kbd>H</kbd> | Honk vehicle horn |
 | <kbd>Enter</kbd> | Open in-game chat box |
@@ -134,6 +137,36 @@ Approach the physical electronic kiosk in Downtown Civic Plaza (`x: -10, z: 15`)
 - **Server-Authoritative Anti-Cheat**:
   - Validates package pickup and dropoff coordinates against player position ($dist \le 10.0\text{ m}$).
   - Enforces strict elapsed timer validation ($elapsed \le timeLimit + 10\text{s}$).
+
+---
+
+## World Interface & Immersion Systems
+
+- **Full-Screen Interactive City Map & GPS Navigation (<kbd>M</kbd>)**:
+  - Full-screen satellite map rendering all 5 districts, road arteries, Emerald Lake, and building blocks.
+  - Interactive mouse pan (click & drag), zoom (mouse wheel / floating controls), and Center on Player (<kbd>C</kbd>).
+  - POI & NPC category filters (All, Minigames, NPCs, Services).
+  - Click anywhere on the map to place/clear a Custom GPS Waypoint.
+  - Live 3D vertical beacon light pillar in the game world with ground glow rings and auto-arrival detection within 5.5m.
+- **Complete Settings & Controls Rebinding Menu (<kbd>P</kbd>)**:
+  - Glassmorphism tabbed modal with 4 configuration panels:
+    - **Audio**: Master, Music, SFX, Engine, and Ambient volume bus sliders + Mute All toggle.
+    - **Graphics**: Low, Medium, High, Ultra presets, Shadow resolution (Off/Med/High), View Distance (160m to 420m), Resolution Scale.
+    - **Controls**: Interactive key rebinding with conflict swapping and Reset to Defaults.
+    - **Mouse**: Sensitivity slider, Invert Y-axis pitch toggle, camera smoothing toggle.
+  - Persistent settings stored in browser `localStorage`.
+- **In-Vehicle Radio System (<kbd>R</kbd>)**:
+  - 5 procedural radio stations: DELULU LO-FI, CYBER SYNTHWAVE, STREET BEATS, NIGHT DRIVE, RADIO OFF.
+  - Real-time procedural WebAudio step sequencer synthesizing drums, arpeggios, 808 subs, and chill chords with zero external audio assets.
+  - Animated HUD Radio Widget with real-time bouncing equalizer bars, station name, track title, and hotkey hints.
+  - Automatically turns on upon entering a vehicle and pauses on exit.
+- **Location-Aware Ambient City Soundscapes**:
+  - Procedural WebAudio ambient layers cross-fading dynamically based on coordinates:
+    - Downtown: urban traffic rumble and street hum.
+    - Emerald Lake Park: gentle water ripples and breeze.
+    - Neon Entertainment: arcade synth resonance and neon buzz.
+    - Bayview Industrial: low mechanical hum and deep factory drone.
+    - Nocturnal: soft nighttime crickets active during night cycle.
 
 ---
 

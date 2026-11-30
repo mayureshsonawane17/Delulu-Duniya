@@ -53,11 +53,22 @@ const worldRoom = new WorldRoom(storage);
 
 // REST API routes
 app.get('/health', (req, res) => {
+  const mem = process.memoryUsage();
   res.json({
     status: 'ok',
     game: 'DELULU DUNIYA',
+    version: '1.0.0',
     connectedPlayers: worldRoom.clients.size,
-    uptime: Math.floor(process.uptime()),
+    activeRaceSession: worldRoom.raceSession ? worldRoom.raceSession.status : 'idle',
+    activeBoxingMatch: worldRoom.boxingMatch ? worldRoom.boxingMatch.status : 'idle',
+    activeArcadeContenders: worldRoom.arcadeArena ? worldRoom.arcadeArena.players.size : 0,
+    storage: storageType,
+    uptimeSeconds: Math.floor(process.uptime()),
+    memoryUsageMB: {
+      rss: Math.round(mem.rss / 1024 / 1024),
+      heapTotal: Math.round(mem.heapTotal / 1024 / 1024),
+      heapUsed: Math.round(mem.heapUsed / 1024 / 1024),
+    },
     timestamp: Date.now(),
   });
 });
@@ -119,9 +130,11 @@ server.listen(PORT, '0.0.0.0', () => {
 });
 
 // Clean shutdown handling
-process.on('SIGINT', () => {
+const handleShutdown = () => {
   console.log('\nStopping server and saving world state...');
   worldRoom.destroy();
   storage.save();
   process.exit(0);
-});
+};
+process.on('SIGINT', handleShutdown);
+process.on('SIGTERM', handleShutdown);

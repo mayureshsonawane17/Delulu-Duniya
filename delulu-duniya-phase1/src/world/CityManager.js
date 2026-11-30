@@ -87,6 +87,8 @@ export class CityManager {
     this.buildIndustrial();
     this.buildPark();
     this.buildLightingAndDecor();
+    this.buildDistrictGateways();
+    this.buildStreetFurniture();
   }
 
   buildGround() {
@@ -580,6 +582,170 @@ export class CityManager {
 
         this.lamp(-10, p);
         this.lamp(10, p);
+      }
+    }
+  }
+
+  buildDistrictGateways() {
+    const archMat = this.mat(0x1a2126, 0.5, 0.7);
+
+    const createArch = (x, z, rotY, text, color) => {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+
+      // Pillars
+      const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 8.5, 0.8), archMat);
+      p1.position.set(-8.5, 4.25, 0);
+      p1.castShadow = true;
+      g.add(p1);
+
+      const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.8, 8.5, 0.8), archMat);
+      p2.position.set(8.5, 4.25, 0);
+      p2.castShadow = true;
+      g.add(p2);
+
+      // Top Crossbar
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(18.2, 1.2, 1.2), archMat);
+      bar.position.set(0, 8.2, 0);
+      bar.castShadow = true;
+      g.add(bar);
+
+      // Canvas Signboard
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#0a0f16';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = `#${color.toString(16).padStart(6, '0')}`;
+      ctx.lineWidth = 6;
+      ctx.strokeRect(6, 6, 500, 116);
+      ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
+      ctx.font = 'bold 36px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 64);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(10, 2.5),
+        new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })
+      );
+      sign.position.set(0, 8.2, 0.65);
+      g.add(sign);
+
+      if (this.dayNightCycle) {
+        this.dayNightCycle.registerEmissive(sign, 1.5);
+      }
+
+      this.scene.add(g);
+      this.addCollider(x, z, 18, 2, 8.5, 'district_arch');
+    };
+
+    // 1. West Gateway: Neon Entertainment District
+    createArch(-70, 0, Math.PI / 2, 'NEON ENTERTAINMENT', 0xff007f);
+
+    // 2. East Gateway: Oakwood Residential
+    createArch(70, 0, Math.PI / 2, 'OAKWOOD RESIDENCES', 0xffb703);
+
+    // 3. South Gateway: Bayview Industrial Zone
+    createArch(0, 70, 0, 'BAYVIEW INDUSTRIAL', 0xffea00);
+
+    // 4. North Gateway: Downtown Commercial Hub
+    createArch(0, -70, 0, 'DOWNTOWN COMMERCIAL', 0x00d2ff);
+
+    // 5. Park Gateway: Emerald Lakeside
+    createArch(70, 70, Math.PI / 4, 'EMERALD LAKESIDE PARK', 0x00f5d4);
+  }
+
+  buildStreetFurniture() {
+    const benchWood = this.mat(0x6a4c35, 0.8);
+    const benchMetal = this.mat(0x212529, 0.4, 0.8);
+    const planterMat = this.mat(0x3a4046, 0.9);
+    const plantGreen = this.mat(0x2d6a4f, 0.9);
+
+    const createBench = (x, z, rotY) => {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+      g.rotation.y = rotY;
+
+      // Seat
+      const seat = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.1, 0.6), benchWood);
+      seat.position.y = 0.5;
+      seat.castShadow = true;
+      g.add(seat);
+
+      // Backrest
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.5, 0.1), benchWood);
+      back.position.set(0, 0.85, -0.25);
+      g.add(back);
+
+      // Metal legs
+      for (const lx of [-0.85, 0.85]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.5), benchMetal);
+        leg.position.set(lx, 0.25, 0);
+        g.add(leg);
+      }
+      this.scene.add(g);
+    };
+
+    const createPlanter = (x, z) => {
+      const g = new THREE.Group();
+      g.position.set(x, 0, z);
+
+      const pot = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.8, 1.4), planterMat);
+      pot.position.y = 0.4;
+      pot.castShadow = true;
+      g.add(pot);
+
+      const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7), plantGreen);
+      bush.position.y = 1.0;
+      bush.castShadow = true;
+      g.add(bush);
+
+      this.scene.add(g);
+      this.addCollider(x, z, 1.5, 1.5, 1.2, 'street_planter');
+    };
+
+    // Place benches and planters along Downtown and Central Plaza sidewalks
+    const furnitureLocs = [
+      { x: -14, z: 12, rot: Math.PI / 2 },
+      { x: 14, z: 12, rot: -Math.PI / 2 },
+      { x: -14, z: 28, rot: Math.PI / 2 },
+      { x: 14, z: 28, rot: -Math.PI / 2 },
+      { x: 28, z: -14, rot: 0 },
+      { x: -28, z: -14, rot: 0 },
+      { x: 28, z: 14, rot: Math.PI },
+      { x: -28, z: 14, rot: Math.PI },
+    ];
+    furnitureLocs.forEach((f) => createBench(f.x, f.z, f.rot));
+
+    const planterLocs = [
+      { x: -14, z: 6 },
+      { x: 14, z: 6 },
+      { x: -14, z: 34 },
+      { x: 14, z: 34 },
+      { x: -22, z: -14 },
+      { x: 22, z: -14 },
+    ];
+    planterLocs.forEach((p) => createPlanter(p.x, p.z));
+
+    // Zebra Crosswalk Stripes at central crossing avenues
+    const zebraMat = new THREE.MeshBasicMaterial({ color: 0xefede6 });
+    for (const cz of [-11, 11]) {
+      for (let sx = -9; sx <= 9; sx += 1.8) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.02, 3.2), zebraMat);
+        stripe.position.set(sx, 0.054, cz);
+        this.scene.add(stripe);
+      }
+    }
+    for (const cx of [-11, 11]) {
+      for (let sz = -9; sz <= 9; sz += 1.8) {
+        const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.02, 0.8), zebraMat);
+        stripe.position.set(cx, 0.054, sz);
+        this.scene.add(stripe);
       }
     }
   }

@@ -44,6 +44,8 @@ CREATE TABLE IF NOT EXISTS player_statistics (
     best_parkour_time REAL DEFAULT 0,
     goals_scored INTEGER DEFAULT 0,
     boxing_wins INTEGER DEFAULT 0,
+    deliveries_completed INTEGER DEFAULT 0,
+    daily_bounties JSONB DEFAULT '{}',
     districts_explored TEXT[] DEFAULT ARRAY['downtown']
 );
 

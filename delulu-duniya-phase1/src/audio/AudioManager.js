@@ -1,3 +1,11 @@
+export const RADIO_STATIONS = [
+  { id: 'lofi', name: 'DELULU LO-FI', genre: 'Chillhop & Beats', track: 'Daydreaming in Downtown', bpm: 75, color: '#00f5d4' },
+  { id: 'synthwave', name: 'CYBER SYNTHWAVE', genre: 'Retro Electro 84', track: 'Highway Neon Sunset', bpm: 120, color: '#ff007f' },
+  { id: 'street', name: 'STREET BEATS', genre: 'Urban Hip-Hop', track: 'Metropolis Asphalt Drift', bpm: 92, color: '#ffb703' },
+  { id: 'night', name: 'NIGHT DRIVE', genre: 'Atmospheric Synth', track: 'Starlight Through the Mist', bpm: 64, color: '#7209b7' },
+  { id: 'off', name: 'RADIO OFF', genre: 'Silent', track: 'No Station Selected', bpm: 0, color: '#64748b' },
+];
+
 export class AudioManager {
   constructor() {
     this.ctx = null;
@@ -5,12 +13,14 @@ export class AudioManager {
     this.sfxGain = null;
     this.engineGain = null;
     this.ambientGain = null;
+    this.radioGain = null;
 
     this.volumes = {
       master: 0.8,
       sfx: 0.85,
       engine: 0.7,
       ambient: 0.4,
+      music: 0.7,
     };
 
     this.isMuted = false;
@@ -22,6 +32,26 @@ export class AudioManager {
     // Drone audio state
     this.droneOsc = null;
     this.droneGain = null;
+
+    // In-Vehicle Radio State
+    this.currentStationIndex = 0; // Starts on DELULU LO-FI
+    this.isRadioPlaying = false;
+    this.wasRadioPlayingBeforeExit = true;
+    this.radioTimer = null;
+    this.radioStep = 0;
+    this.onRadioChange = () => {};
+
+    // Location-based Ambient State
+    this.ambientNodes = {
+      cityRumble: null,
+      waterLap: null,
+      clubBass: null,
+      crickets: null,
+      cricketsGain: null,
+      waterGain: null,
+      clubGain: null,
+      cityGain: null,
+    };
 
     // Lazily init on first user interaction
     this.initOnInteraction = () => {
@@ -59,7 +89,12 @@ export class AudioManager {
       this.ambientGain.gain.value = this.volumes.ambient;
       this.ambientGain.connect(this.masterGain);
 
-      this.startAmbientDrone();
+      // In-Vehicle Radio / Music bus
+      this.radioGain = this.ctx.createGain();
+      this.radioGain.gain.value = this.volumes.music;
+      this.radioGain.connect(this.masterGain);
+
+      this.initLocationAmbience();
     } catch (e) {
       console.warn('[Audio] WebAudio initialization not supported or blocked:', e);
     }
@@ -73,10 +108,320 @@ export class AudioManager {
 
   setVolume(channel, val) {
     this.volumes[channel] = Math.max(0, Math.min(1, val));
+    if (this.isMuted) return;
+
     if (channel === 'master' && this.masterGain) this.masterGain.gain.value = this.volumes.master;
     if (channel === 'sfx' && this.sfxGain) this.sfxGain.gain.value = this.volumes.sfx;
     if (channel === 'engine' && this.engineGain) this.engineGain.gain.value = this.engineRunning ? this.volumes.engine : 0;
     if (channel === 'ambient' && this.ambientGain) this.ambientGain.gain.value = this.volumes.ambient;
+    if (channel === 'music' && this.radioGain) this.radioGain.gain.value = this.volumes.music;
+  }
+
+  setMuted(muted) {
+    this.isMuted = !!muted;
+    if (this.masterGain) {
+      this.masterGain.gain.value = this.isMuted ? 0 : this.volumes.master;
+    }
+  }
+
+  // ==========================================
+  // IN-VEHICLE RADIO SYSTEM (5 STATIONS)
+  // ==========================================
+  getCurrentStation() {
+    return RADIO_STATIONS[this.currentStationIndex];
+  }
+
+  cycleRadioStation() {
+    this.currentStationIndex = (this.currentStationIndex + 1) % RADIO_STATIONS.length;
+    const station = this.getCurrentStation();
+    this.playRadioStation(station);
+    this.onRadioChange(station);
+    return station;
+  }
+
+  setRadioStation(index) {
+    if (index >= 0 && index < RADIO_STATIONS.length) {
+      this.currentStationIndex = index;
+      const station = this.getCurrentStation();
+      this.playRadioStation(station);
+      this.onRadioChange(station);
+      return station;
+    }
+    return this.getCurrentStation();
+  }
+
+  playRadioStation(station) {
+    this.stopRadioPattern();
+    if (station.id === 'off' || !this.ctx) {
+      this.isRadioPlaying = false;
+      return;
+    }
+
+    this.resume();
+    this.isRadioPlaying = true;
+    this.radioStep = 0;
+
+    // Calculate step interval based on station BPM (16th notes: (60 / bpm) / 4)
+    const stepIntervalMs = Math.floor((60000 / (station.bpm || 80)) / 4);
+
+    this.radioTimer = setInterval(() => {
+      if (!this.isRadioPlaying || !this.ctx) return;
+      this.triggerRadioStep(station.id, this.radioStep);
+      this.radioStep = (this.radioStep + 1) % 16;
+    }, stepIntervalMs);
+  }
+
+  triggerRadioStep(stationId, step) {
+    if (!this.ctx || this.isMuted || !this.radioGain) return;
+    const t = this.ctx.currentTime;
+
+    if (stationId === 'lofi') {
+      // Warm chill chords on beat 0 and beat 8
+      if (step === 0 || step === 8) {
+        const chordNotes = step === 0 ? [146.83, 220, 261.63, 329.63] : [130.81, 196, 246.94, 293.66]; // Dm9 / Cmaj9
+        chordNotes.forEach((freq) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const filter = this.ctx.createBiquadFilter();
+
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, t);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(450, t);
+
+          gain.gain.setValueAtTime(0.08, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 0.85);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.radioGain);
+          osc.start(t);
+          osc.stop(t + 0.9);
+        });
+      }
+      // Soft vinyl snare click on beats 4 and 12
+      if (step === 4 || step === 12) {
+        this._playNoiseClick(t, 0.04, 800, 0.06);
+      }
+      // Soft low-thud kick on beats 0 and 10
+      if (step === 0 || step === 10) {
+        this._playSynthKick(t, 90, 42, 0.12, 0.14);
+      }
+    } else if (stationId === 'synthwave') {
+      // 16th-note driving bass arpeggio
+      const bassNotes = [55, 55, 110, 55, 65.41, 65.41, 130.81, 65.41, 73.42, 73.42, 146.83, 73.42, 82.41, 82.41, 164.81, 82.41];
+      const freq = bassNotes[step];
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      const filter = this.ctx.createBiquadFilter();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, t);
+
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(600 + Math.sin(step) * 200, t);
+      filter.Q.value = 3.5;
+
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.1);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.radioGain);
+      osc.start(t);
+      osc.stop(t + 0.11);
+
+      // Four-on-the-floor synthwave kick (beats 0, 4, 8, 12)
+      if (step % 4 === 0) {
+        this._playSynthKick(t, 130, 45, 0.15, 0.18);
+      }
+      // Snare clap on beats 4 and 12
+      if (step === 4 || step === 12) {
+        this._playNoiseClick(t, 0.08, 1400, 0.12);
+      }
+    } else if (stationId === 'street') {
+      // Punchy street kick on 0, 6, 10
+      if (step === 0 || step === 6 || step === 10) {
+        this._playSynthKick(t, 115, 38, 0.18, 0.22);
+      }
+      // Crisp trap-style snare on 4 and 12
+      if (step === 4 || step === 12) {
+        this._playNoiseClick(t, 0.06, 2200, 0.14);
+      }
+      // High-hat clicks on even steps
+      if (step % 2 === 0) {
+        this._playNoiseClick(t, 0.02, 6500, 0.05);
+      }
+      // Sub-bass 808 note on beat 0 and 8
+      if (step === 0 || step === 8) {
+        const subOsc = this.ctx.createOscillator();
+        const subGain = this.ctx.createGain();
+        subOsc.type = 'sine';
+        subOsc.frequency.setValueAtTime(step === 0 ? 46.25 : 55.0, t); // F#1 / A1
+        subGain.gain.setValueAtTime(0.24, t);
+        subGain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+        subOsc.connect(subGain);
+        subGain.connect(this.radioGain);
+        subOsc.start(t);
+        subOsc.stop(t + 0.48);
+      }
+    } else if (stationId === 'night') {
+      // Slow atmospheric ambient chord every 16 steps
+      if (step === 0) {
+        [87.31, 130.81, 164.81, 196.0].forEach((freq) => { // F minor 7
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const filter = this.ctx.createBiquadFilter();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(320, t);
+          filter.frequency.exponentialRampToValueAtTime(580, t + 1.5);
+          filter.frequency.exponentialRampToValueAtTime(300, t + 3.0);
+
+          gain.gain.setValueAtTime(0.09, t);
+          gain.gain.exponentialRampToValueAtTime(0.001, t + 3.2);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.radioGain);
+          osc.start(t);
+          osc.stop(t + 3.4);
+        });
+      }
+    }
+  }
+
+  _playSynthKick(t, startFreq, endFreq, dur, vol) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(startFreq, t);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, t + dur);
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    osc.connect(gain);
+    gain.connect(this.radioGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.02);
+  }
+
+  _playNoiseClick(t, dur, filterFreq, vol) {
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    const filter = this.ctx.createBiquadFilter();
+
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(filterFreq, t);
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(filterFreq, t);
+
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.radioGain);
+    osc.start(t);
+    osc.stop(t + dur + 0.01);
+  }
+
+  stopRadioPattern() {
+    if (this.radioTimer) {
+      clearInterval(this.radioTimer);
+      this.radioTimer = null;
+    }
+  }
+
+  onVehicleEnter() {
+    if (this.wasRadioPlayingBeforeExit) {
+      const station = this.getCurrentStation();
+      if (station.id !== 'off') {
+        this.playRadioStation(station);
+        this.onRadioChange(station);
+      }
+    }
+  }
+
+  onVehicleExit() {
+    this.wasRadioPlayingBeforeExit = this.isRadioPlaying;
+    this.stopRadioPattern();
+    this.isRadioPlaying = false;
+  }
+
+  // ==========================================
+  // LOCATION-BASED AMBIENT AUDIO SYSTEM
+  // ==========================================
+  initLocationAmbience() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+
+    // 1. Downtown City Rumble (subtle low urban hum)
+    const cityOsc = this.ctx.createOscillator();
+    const cityFilter = this.ctx.createBiquadFilter();
+    const cityGain = this.ctx.createGain();
+    cityOsc.type = 'triangle';
+    cityOsc.frequency.setValueAtTime(62, t);
+    cityFilter.type = 'lowpass';
+    cityFilter.frequency.setValueAtTime(120, t);
+    cityGain.gain.setValueAtTime(0.08, t);
+    cityOsc.connect(cityFilter);
+    cityFilter.connect(cityGain);
+    cityGain.connect(this.ambientGain);
+    cityOsc.start();
+    this.ambientNodes.cityGain = cityGain;
+
+    // 2. Lake Water Lap (flowing stream/lap for Emerald Lake Park)
+    const waterOsc = this.ctx.createOscillator();
+    const waterFilter = this.ctx.createBiquadFilter();
+    const waterGain = this.ctx.createGain();
+    waterOsc.type = 'sine';
+    waterOsc.frequency.setValueAtTime(180, t);
+    waterFilter.type = 'bandpass';
+    waterFilter.frequency.setValueAtTime(260, t);
+    waterGain.gain.setValueAtTime(0.0, t); // initially silent until near lake
+    waterOsc.connect(waterFilter);
+    waterFilter.connect(waterGain);
+    waterGain.connect(this.ambientGain);
+    waterOsc.start();
+    this.ambientNodes.waterGain = waterGain;
+
+    // 3. Nighttime Crickets (high bandpass filtered soft chirp)
+    const cricketsOsc = this.ctx.createOscillator();
+    const cricketsFilter = this.ctx.createBiquadFilter();
+    const cricketsGain = this.ctx.createGain();
+    cricketsOsc.type = 'sine';
+    cricketsOsc.frequency.setValueAtTime(4800, t);
+    cricketsFilter.type = 'highpass';
+    cricketsFilter.frequency.setValueAtTime(4200, t);
+    cricketsGain.gain.setValueAtTime(0.0, t);
+    cricketsOsc.connect(cricketsFilter);
+    cricketsFilter.connect(cricketsGain);
+    cricketsGain.connect(this.ambientGain);
+    cricketsOsc.start();
+    this.ambientNodes.cricketsGain = cricketsGain;
+  }
+
+  updateAmbient(playerX, playerZ, isNighttime = false) {
+    if (!this.ctx || this.isMuted || !this.ambientNodes.cityGain) return;
+    const t = this.ctx.currentTime;
+
+    // Proximity to Emerald Lake (135, 135)
+    const distToLake = Math.hypot(playerX - 135, playerZ - 135);
+    const lakeTargetVol = distToLake < 65 ? (1 - distToLake / 65) * 0.18 : 0;
+    this.ambientNodes.waterGain.gain.setTargetAtTime(lakeTargetVol, t, 0.4);
+
+    // Downtown city hum is highest near center (0, 0)
+    const distToCenter = Math.hypot(playerX, playerZ);
+    const cityTargetVol = distToCenter < 120 ? (1 - distToCenter / 120) * 0.12 : 0.03;
+    this.ambientNodes.cityGain.gain.setTargetAtTime(cityTargetVol, t, 0.4);
+
+    // Nighttime crickets
+    const cricketsTargetVol = isNighttime ? 0.04 : 0.0;
+    this.ambientNodes.cricketsGain.gain.setTargetAtTime(cricketsTargetVol, t, 0.8);
   }
 
   playFootstep(speed = 1.0) {
