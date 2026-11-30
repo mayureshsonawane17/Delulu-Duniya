@@ -244,6 +244,63 @@ export class Vehicle {
       this.headlightMeshes.push(hlMesh);
     }
 
+    // Forward Projecting Spotlight for Night Driving
+    const spotLight = new THREE.SpotLight(0xfffae0, 0, 40, Math.PI / 4, 0.35, 1.2);
+    spotLight.position.set(hlX, hlY, 0);
+    const spotTarget = new THREE.Object3D();
+    spotTarget.position.set(hlX + 20, 0, 0);
+    this.root.add(spotLight);
+    this.root.add(spotTarget);
+    spotLight.target = spotTarget;
+    this.spotLight = spotLight;
+
+    // Cockpit Dashboard & Steering Wheel
+    const driverZ = this.config.isMotorcycle ? 0 : -cfg.cabinDimensions[2] * 0.22;
+    if (!this.config.isMotorcycle) {
+      const dashGeom = new THREE.BoxGeometry(0.55, 0.32, cfg.cabinDimensions[2] * 0.85);
+      const dashMesh = new THREE.Mesh(dashGeom, darkMat);
+      dashMesh.position.set(cfg.cabinOffset[0] + 0.45, bodyMesh.position.y + 0.55, 0);
+      this.root.add(dashMesh);
+
+      const steeringTorus = new THREE.Mesh(
+        new THREE.TorusGeometry(0.18, 0.03, 8, 16),
+        new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.6 })
+      );
+      steeringTorus.rotation.y = Math.PI / 2;
+      steeringTorus.rotation.z = -0.32;
+      steeringTorus.position.set(cfg.cabinOffset[0] + 0.22, bodyMesh.position.y + 0.72, driverZ);
+      this.root.add(steeringTorus);
+      this.steeringWheel = steeringTorus;
+    }
+
+    // Seated Driver Avatar (Visible when vehicle is occupied)
+    const driverGroup = new THREE.Group();
+    const driverSkinMat = new THREE.MeshStandardMaterial({ color: 0xd6a374, roughness: 0.6 });
+    const driverHoodieMat = new THREE.MeshStandardMaterial({ color: 0x11161d, roughness: 0.7 });
+
+    const driverTorso = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.55, 0.28), driverHoodieMat);
+    driverTorso.position.set(0, 0.3, 0);
+    driverTorso.rotation.y = Math.PI / 2;
+    driverGroup.add(driverTorso);
+
+    const driverHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 10, 10), driverSkinMat);
+    driverHead.position.set(0, 0.72, 0);
+    driverGroup.add(driverHead);
+
+    const armL = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.12), driverHoodieMat);
+    armL.position.set(0.2, 0.35, -0.16);
+    driverGroup.add(armL);
+    const armR = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.12, 0.12), driverHoodieMat);
+    armR.position.set(0.2, 0.35, 0.16);
+    driverGroup.add(armR);
+
+    const driverY = bodyMesh.position.y + (this.config.isMotorcycle ? 0.38 : 0.22);
+    const driverX = cfg.cabinOffset[0] - (this.config.isMotorcycle ? 0.05 : 0.15);
+    driverGroup.position.set(driverX, driverY, driverZ);
+    driverGroup.visible = false;
+    this.root.add(driverGroup);
+    this.seatedDriver = driverGroup;
+
     // Brake Lights (Rear: -X direction in vehicle local space)
     const blX = -cfg.bodyDimensions[0] / 2 - 0.02;
     const blOffsets = this.config.isMotorcycle ? [0] : [-cfg.trackWidth * 0.38, cfg.trackWidth * 0.38];
@@ -266,6 +323,9 @@ export class Vehicle {
 
   enter(driverObj) {
     this.driver = driverObj;
+    if (this.seatedDriver) {
+      this.seatedDriver.visible = true;
+    }
   }
 
   exit() {
@@ -275,6 +335,9 @@ export class Vehicle {
     this.braking = false;
     this.handbrake = false;
     this.setBrakeLights(false);
+    if (this.seatedDriver) {
+      this.seatedDriver.visible = false;
+    }
     return d;
   }
 
@@ -290,6 +353,9 @@ export class Vehicle {
     const intensity = on ? 2.0 : 0.1;
     for (const hl of this.headlightMeshes) {
       hl.material.emissiveIntensity = intensity;
+    }
+    if (this.spotLight) {
+      this.spotLight.intensity = on ? 2.8 : 0;
     }
   }
 

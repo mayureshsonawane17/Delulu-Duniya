@@ -15,6 +15,7 @@ export class MultiplayerClient {
     this.onChatMessage = options.onChatMessage || (() => {});
     this.onAnnouncement = options.onAnnouncement || (() => {});
     this.onStatusChange = options.onStatusChange || (() => {});
+    this.listeners = new Map(); // event -> Set of callbacks
 
     this.profile = null;
     this.lastSendTime = 0;
@@ -116,6 +117,31 @@ export class MultiplayerClient {
         }
         break;
     }
+
+    // Dispatch message to any registered event listeners
+    this.emit(msg.type, msg);
+  }
+
+  on(event, callback) {
+    if (!this.listeners.has(event)) {
+      this.listeners.set(event, new Set());
+    }
+    this.listeners.get(event).add(callback);
+    return () => this.off(event, callback);
+  }
+
+  off(event, callback) {
+    const set = this.listeners.get(event);
+    if (set) set.delete(callback);
+  }
+
+  emit(event, data) {
+    const set = this.listeners.get(event);
+    if (set) {
+      for (const cb of set) {
+        try { cb(data); } catch (e) { console.warn(`[Multiplayer] Error in listener for ${event}:`, e); }
+      }
+    }
   }
 
   sendMovement(x, y, z, yaw, speed, animState, drivingVehicleId = null) {
@@ -182,6 +208,43 @@ export class MultiplayerClient {
 
   reportDroneFinish(timeSeconds = 0) {
     this.send({ type: 'minigame_drone_finish', timeSeconds });
+  }
+
+  // Multiplayer Mini-Game Actions
+  joinRace() {
+    this.send({ type: 'race_join' });
+  }
+
+  sendRaceCheckpoint(checkpoint, lap) {
+    this.send({ type: 'race_checkpoint', checkpoint, lap });
+  }
+
+  sendRaceFinishLine(totalTimeMs) {
+    this.send({ type: 'race_finish_line', totalTimeMs });
+  }
+
+  enterBoxingRing() {
+    this.send({ type: 'boxing_enter_ring' });
+  }
+
+  sendBoxingAction(action, blocking = false) {
+    this.send({ type: 'boxing_action', action, blocking });
+  }
+
+  leaveBoxingRing() {
+    this.send({ type: 'boxing_leave_ring' });
+  }
+
+  joinArcadeArena() {
+    this.send({ type: 'arcade_join' });
+  }
+
+  sendArcadeAttack(targetId) {
+    this.send({ type: 'arcade_attack', targetId });
+  }
+
+  leaveArcadeArena() {
+    this.send({ type: 'arcade_leave' });
   }
 
   send(obj) {

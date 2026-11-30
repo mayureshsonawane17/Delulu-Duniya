@@ -29,6 +29,26 @@ export class WorldRoom {
       });
     }
 
+    // Multiplayer Mini-Games State
+    this.raceSession = {
+      status: 'idle', // 'idle' | 'lobby' | 'active'
+      racers: new Map(), // playerId -> { ws, id, username, gridSlot, lap, checkpoint, finishTime, position }
+      countdown: 0,
+      countdownTimer: null,
+      startTime: 0,
+      finishCount: 0,
+    };
+
+    this.boxingMatch = {
+      status: 'idle', // 'idle' | 'waiting' | 'active'
+      fighterA: null, // { ws, id, username, hp, blocking }
+      fighterB: null, // { ws, id, username, hp, blocking }
+    };
+
+    this.arcadeArena = {
+      players: new Map(), // playerId -> { ws, id, username, hp, score }
+    };
+
     // Fixed 15 Hz network broadcast loop
     this.tickRate = 15;
     this.interval = setInterval(() => this.broadcastWorldSnapshot(), 1000 / this.tickRate);
@@ -83,6 +103,40 @@ export class WorldRoom {
     if (client.drivingVehicleId) {
       const v = this.vehicles.get(client.drivingVehicleId);
       if (v) v.driverId = null;
+    }
+
+    // Clean up race session
+    if (this.raceSession.racers.has(client.id)) {
+      this.raceSession.racers.delete(client.id);
+      if (this.raceSession.racers.size === 0) {
+        if (this.raceSession.countdownTimer) clearInterval(this.raceSession.countdownTimer);
+        this.raceSession.status = 'idle';
+      }
+    }
+
+    // Clean up boxing match
+    if (this.boxingMatch.fighterA?.id === client.id || this.boxingMatch.fighterB?.id === client.id) {
+      this.broadcast({
+        type: 'boxing_forfeit',
+        forfeiterId: client.id,
+        message: `${client.username} left the ring. Match cancelled.`,
+      });
+      this.boxingMatch.status = 'idle';
+      this.boxingMatch.fighterA = null;
+      this.boxingMatch.fighterB = null;
+    }
+
+    // Clean up arcade arena
+    if (this.arcadeArena.players.has(client.id)) {
+      this.arcadeArena.players.delete(client.id);
+      this.broadcast({
+        type: 'arcade_scoreboard',
+        players: Array.from(this.arcadeArena.players.values()).map((p) => ({
+          id: p.id,
+          username: p.username,
+          score: p.score,
+        })),
+      });
     }
 
     this.clients.delete(ws);
@@ -277,6 +331,341 @@ export class WorldRoom {
         this.broadcast({
           type: 'system_announcement',
           text: `🚀 ${client.username} finished the Industrial Drone Racing Circuit in ${message.timeSeconds}s!`,
+        });
+        break;
+      }
+
+      // ==========================================
+      // MULTIPLAYER STREET RACING
+      // ==========================================
+      case 'race_join': {
+        const gridSlots = [
+          { x: -145, z: -145, heading: 0 },
+          { x: -145, z: -140, heading: 0 },
+          { x: -150, z: -145, heading: 0 },
+          { x: -150, z: -140, heading: 0 },
+        ];
+        const slotIndex = Math.min(gridSlots.length - 1, this.raceSession.racers.size);
+        const gridPos = gridSlots[slotIndex];
+
+        this.raceSession.racers.set(client.id, {
+          ws,
+          id: client.id,
+          username: client.username,
+          gridSlot: slotIndex,
+          x: gridPos.x,
+          z: gridPos.z,
+          heading: gridPos.heading,
+          lap: 1,
+          checkpoint: 0,
+          finished: false,
+          finishTime: 0,
+        });
+
+        this.broadcast({
+          type: 'race_lobby_update',
+          racers: Array.from(this.raceSession.racers.values()).map((r) => ({
+            id: r.id,
+            username: r.username,
+            gridSlot: r.gridSlot,
+            x: r.x,
+            z: r.z,
+            heading: r.heading,
+          })),
+          status: this.raceSession.status,
+        });
+
+        if (this.raceSession.status === 'idle') {
+          this.raceSession.status = 'lobby';
+          this.raceSession.countdown = 4;
+          this.raceSession.finishCount = 0;
+          if (this.raceSession.countdownTimer) clearInterval(this.raceSession.countdownTimer);
+
+          this.raceSession.countdownTimer = setInterval(() => {
+            this.raceSession.countdown--;
+            this.broadcast({
+              type: 'race_countdown',
+              countdown: this.raceSession.countdown,
+            });
+
+            if (this.raceSession.countdown <= 0) {
+              clearInterval(this.raceSession.countdownTimer);
+              this.raceSession.countdownTimer = null;
+              this.raceSession.status = 'active';
+              this.raceSession.startTime = Date.now();
+              this.broadcast({
+                type: 'race_start',
+                startTime: this.raceSession.startTime,
+                totalLaps: 2,
+              });
+            }
+          }, 1000);
+        }
+        break;
+      }
+
+      case 'race_checkpoint': {
+        const racer = this.raceSession.racers.get(client.id);
+        if (racer) {
+          racer.checkpoint = message.checkpoint;
+          racer.lap = message.lap;
+          this.broadcast({
+            type: 'race_leaderboard',
+            racers: Array.from(this.raceSession.racers.values()).map((r) => ({
+              id: r.id,
+              username: r.username,
+              lap: r.lap,
+              checkpoint: r.checkpoint,
+              finished: r.finished,
+            })),
+          });
+        }
+        break;
+      }
+
+      case 'race_finish_line': {
+        const racer = this.raceSession.racers.get(client.id);
+        if (racer && !racer.finished) {
+          racer.finished = true;
+          racer.finishTime = message.totalTimeMs;
+          this.raceSession.finishCount++;
+          const position = this.raceSession.finishCount;
+          racer.position = position;
+
+          const rewardXp = position === 1 ? REWARDS.RACE_WIN_XP : position === 2 ? 220 : 140;
+          const rewardCoins = position === 1 ? REWARDS.RACE_WIN_COINS : position === 2 ? 120 : 70;
+          this.storage.addXpAndCoins(client.id, rewardXp, rewardCoins);
+
+          const suffix = position === 1 ? 'st' : position === 2 ? 'nd' : position === 3 ? 'rd' : 'th';
+          this.send(ws, {
+            type: 'race_finish_result',
+            position,
+            totalTimeMs: message.totalTimeMs,
+            xp: rewardXp,
+            coins: rewardCoins,
+          });
+
+          this.broadcast({
+            type: 'system_announcement',
+            text: `🏁 RACE FINISH: ${client.username} claimed ${position}${suffix} Place (${(message.totalTimeMs / 1000).toFixed(2)}s)!`,
+          });
+
+          if (this.raceSession.finishCount >= this.raceSession.racers.size) {
+            setTimeout(() => {
+              this.raceSession.status = 'idle';
+              this.raceSession.racers.clear();
+              this.raceSession.finishCount = 0;
+            }, 5000);
+          }
+        }
+        break;
+      }
+
+      // ==========================================
+      // MULTIPLAYER 1v1 BOXING
+      // ==========================================
+      case 'boxing_enter_ring': {
+        if (this.boxingMatch.status === 'idle') {
+          this.boxingMatch.fighterA = { ws, id: client.id, username: client.username, hp: 100, blocking: false };
+          this.boxingMatch.status = 'waiting';
+          this.send(ws, { type: 'boxing_status', message: 'Waiting for challenger to step into the ring...' });
+        } else if (this.boxingMatch.status === 'waiting' && this.boxingMatch.fighterA.id !== client.id) {
+          this.boxingMatch.fighterB = { ws, id: client.id, username: client.username, hp: 100, blocking: false };
+          this.boxingMatch.status = 'active';
+
+          this.broadcast({
+            type: 'boxing_match_start',
+            fighterA: {
+              id: this.boxingMatch.fighterA.id,
+              username: this.boxingMatch.fighterA.username,
+              hp: 100,
+              x: -165,
+              y: 0.88,
+              z: -167.5,
+              yaw: 0,
+            },
+            fighterB: {
+              id: this.boxingMatch.fighterB.id,
+              username: this.boxingMatch.fighterB.username,
+              hp: 100,
+              x: -165,
+              y: 0.88,
+              z: -162.5,
+              yaw: Math.PI,
+            },
+          });
+
+          this.broadcast({
+            type: 'system_announcement',
+            text: `🥊 1v1 BOXING MATCH: ${this.boxingMatch.fighterA.username} VS ${this.boxingMatch.fighterB.username} has begun!`,
+          });
+        }
+        break;
+      }
+
+      case 'boxing_action': {
+        if (this.boxingMatch.status !== 'active') return;
+        const isFighterA = this.boxingMatch.fighterA?.id === client.id;
+        const isFighterB = this.boxingMatch.fighterB?.id === client.id;
+        if (!isFighterA && !isFighterB) return;
+
+        const attacker = isFighterA ? this.boxingMatch.fighterA : this.boxingMatch.fighterB;
+        const target = isFighterA ? this.boxingMatch.fighterB : this.boxingMatch.fighterA;
+        const attackerClient = this.clients.get(attacker.ws);
+        const targetClient = this.clients.get(target.ws);
+
+        if (message.action === 'block') {
+          attacker.blocking = !!message.blocking;
+          this.broadcast({
+            type: 'boxing_block_state',
+            fighterId: client.id,
+            blocking: attacker.blocking,
+          });
+        } else if (message.action === 'punch') {
+          if (!attackerClient || !targetClient) return;
+          const dist = Math.hypot(attackerClient.x - targetClient.x, attackerClient.z - targetClient.z);
+          if (dist <= 2.8) {
+            const damage = target.blocking ? 4 : 18;
+            target.hp = Math.max(0, target.hp - damage);
+
+            this.broadcast({
+              type: 'boxing_damage',
+              attackerId: client.id,
+              targetId: target.id,
+              damage,
+              isBlocked: target.blocking,
+              targetHp: target.hp,
+            });
+
+            if (target.hp <= 0) {
+              this.boxingMatch.status = 'idle';
+              const winnerId = attacker.id;
+              const winnerName = attacker.username;
+              const loserId = target.id;
+              const loserName = target.username;
+
+              this.storage.recordBoxingResult(winnerId, true);
+              this.storage.addXpAndCoins(loserId, 80, 40);
+
+              this.broadcast({
+                type: 'boxing_ko',
+                winnerId,
+                winnerName,
+                loserId,
+                loserName,
+              });
+
+              this.broadcast({
+                type: 'system_announcement',
+                text: `🥊 KNOCKOUT! ${winnerName} knocked out ${loserName} in the 1v1 Boxing Ring!`,
+              });
+
+              this.boxingMatch.fighterA = null;
+              this.boxingMatch.fighterB = null;
+            }
+          }
+        }
+        break;
+      }
+
+      case 'boxing_leave_ring': {
+        if (this.boxingMatch.fighterA?.id === client.id || this.boxingMatch.fighterB?.id === client.id) {
+          this.boxingMatch.status = 'idle';
+          this.broadcast({
+            type: 'boxing_forfeit',
+            forfeiterId: client.id,
+            message: `${client.username} left the ring.`,
+          });
+          this.boxingMatch.fighterA = null;
+          this.boxingMatch.fighterB = null;
+        }
+        break;
+      }
+
+      // ==========================================
+      // MULTIPLAYER ARCADE ARENA
+      // ==========================================
+      case 'arcade_join': {
+        this.arcadeArena.players.set(client.id, {
+          ws,
+          id: client.id,
+          username: client.username,
+          hp: 100,
+          score: 0,
+        });
+
+        this.broadcast({
+          type: 'arcade_scoreboard',
+          players: Array.from(this.arcadeArena.players.values()).map((p) => ({
+            id: p.id,
+            username: p.username,
+            score: p.score,
+            hp: p.hp,
+          })),
+        });
+        break;
+      }
+
+      case 'arcade_attack': {
+        const attacker = this.arcadeArena.players.get(client.id);
+        const target = this.arcadeArena.players.get(message.targetId);
+        if (attacker && target && target.id !== attacker.id) {
+          const attackerClient = this.clients.get(attacker.ws);
+          const targetClient = this.clients.get(target.ws);
+          if (attackerClient && targetClient) {
+            const dist = Math.hypot(attackerClient.x - targetClient.x, attackerClient.z - targetClient.z);
+            if (dist <= 3.5) {
+              target.hp = Math.max(0, target.hp - 25);
+              if (target.hp <= 0) {
+                attacker.score += 100;
+                target.hp = 100;
+                const spawnPoints = [
+                  { x: -117, z: -112 },
+                  { x: -113, z: -112 },
+                  { x: -117, z: -104 },
+                  { x: -113, z: -104 },
+                ];
+                const spawn = spawnPoints[Math.floor(Math.random() * spawnPoints.length)];
+
+                this.send(target.ws, {
+                  type: 'arcade_respawn',
+                  x: spawn.x,
+                  z: spawn.z,
+                });
+
+                this.broadcast({
+                  type: 'arcade_frag',
+                  killerId: attacker.id,
+                  killerName: attacker.username,
+                  victimId: target.id,
+                  victimName: target.username,
+                });
+              }
+
+              this.broadcast({
+                type: 'arcade_scoreboard',
+                players: Array.from(this.arcadeArena.players.values()).map((p) => ({
+                  id: p.id,
+                  username: p.username,
+                  score: p.score,
+                  hp: p.hp,
+                })),
+              });
+            }
+          }
+        }
+        break;
+      }
+
+      case 'arcade_leave': {
+        this.arcadeArena.players.delete(client.id);
+        this.broadcast({
+          type: 'arcade_scoreboard',
+          players: Array.from(this.arcadeArena.players.values()).map((p) => ({
+            id: p.id,
+            username: p.username,
+            score: p.score,
+          })),
         });
         break;
       }

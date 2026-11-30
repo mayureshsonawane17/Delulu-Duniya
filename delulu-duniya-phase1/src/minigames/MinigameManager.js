@@ -19,9 +19,174 @@ export class MinigameManager {
     this.footballGoalScore = { red: 0, blue: 0 };
     this.initFootball();
 
+    // Setup real-time multiplayer mini-game listeners
+    if (this.multiplayer?.on) {
+      this.initMultiplayerListeners();
+    }
+
     // Reusable temp vectors
     this._v1 = new THREE.Vector3();
     this._v2 = new THREE.Vector3();
+  }
+
+  initMultiplayerListeners() {
+    if (!this.multiplayer) return;
+
+    // 1. Street Racing
+    this.multiplayer.on('race_lobby_update', (msg) => {
+      if (this.activeGame === 'racing') {
+        const title = document.getElementById('mgTitle');
+        const sub = document.getElementById('mgSub');
+        if (title) title.textContent = 'STREET RACING CHAMPIONSHIP';
+        if (sub) sub.textContent = `${msg.racers.length} RACERS ON GRID · STARTING SOON`;
+      }
+    });
+
+    this.multiplayer.on('race_countdown', (countdown) => {
+      if (this.activeGame === 'racing') {
+        const timer = document.getElementById('mgTimer');
+        if (timer) timer.textContent = countdown > 0 ? `START IN ${countdown}...` : 'GO!';
+        if (this.audio) this.audio.playCountdownBeep(countdown === 0);
+      }
+    });
+
+    this.multiplayer.on('race_start', (msg) => {
+      if (this.activeGame === 'racing' && this.gameSession) {
+        this.gameSession.isCountingDown = false;
+        this.gameSession.startTime = msg.startTime || Date.now();
+        const timer = document.getElementById('mgTimer');
+        if (timer) timer.textContent = '0.0s';
+        if (this.audio) this.audio.playCountdownBeep(true);
+      }
+    });
+
+    this.multiplayer.on('race_leaderboard', (racers) => {
+      if (this.activeGame === 'racing') {
+        const sub = document.getElementById('mgSub');
+        if (sub && racers.length > 0) {
+          const leader = racers[0];
+          sub.textContent = `LEADER: ${leader.username} (LAP ${leader.lap}) · YOUR LAP: ${this.gameSession?.currentLap || 1}`;
+        }
+      }
+    });
+
+    this.multiplayer.on('race_finish_result', (msg) => {
+      if (this.activeGame === 'racing') {
+        const sec = (msg.totalTimeMs / 1000).toFixed(2);
+        if (this.cpMesh) { this.scene.remove(this.cpMesh); this.cpMesh = null; }
+        this.overlay.classList.add('hidden');
+        this.activeGame = null;
+        this.gameSession = null;
+
+        const modal = this.resultsModal;
+        const suffix = msg.position === 1 ? 'ST' : msg.position === 2 ? 'ND' : msg.position === 3 ? 'RD' : 'TH';
+        modal.querySelector('#resEyebrow').textContent = 'RACE FINISHED!';
+        modal.querySelector('#resTitle').textContent = `${msg.position}${suffix} PLACE FINISH`;
+        modal.querySelector('#resStats').innerHTML = `
+          <div>Time: <strong>${sec}s</strong></div>
+          <div style="color: #ffaa00; margin-top: 6px;">Rewards: +${msg.coins} Coins · +${msg.xp} XP</div>
+        `;
+        modal.classList.remove('hidden');
+      }
+    });
+
+    // 2. 1v1 Boxing
+    this.multiplayer.on('boxing_status', (msg) => {
+      if (this.activeGame === 'boxing') {
+        this.showToast(msg);
+      }
+    });
+
+    this.multiplayer.on('boxing_match_start', (msg) => {
+      if (this.activeGame === 'boxing' && this.gameSession) {
+        const opp = msg.fighterA.id === this.multiplayer.playerId ? msg.fighterB : msg.fighterA;
+        this.gameSession.isMultiplayer = true;
+        this.gameSession.opponentId = opp.id;
+        this.gameSession.opponentHp = 100;
+        this.gameSession.playerHp = 100;
+        if (this.gameSession.opponent) this.gameSession.opponent.visible = false;
+
+        const oppNameEl = document.getElementById('combatOpponentName');
+        if (oppNameEl) oppNameEl.textContent = `${opp.username} (PLAYER)`;
+        this.updateCombatHUD();
+        this.showToast(`🥊 1v1 BOUT STARTED vs ${opp.username}! [L-CLICK] Punch · [R-CLICK / F] Block`);
+        if (this.audio) this.audio.playCountdownBeep(true);
+      }
+    });
+
+    this.multiplayer.on('boxing_damage', (msg) => {
+      if (this.activeGame === 'boxing' && this.gameSession?.isMultiplayer) {
+        if (msg.targetId === this.multiplayer.playerId) {
+          this.gameSession.playerHp = msg.targetHp;
+          if (this.audio) {
+            if (msg.isBlocked) this.audio.playPunchBlocked();
+            else this.audio.playPunch(true);
+          }
+        } else if (msg.attackerId === this.multiplayer.playerId) {
+          this.gameSession.opponentHp = msg.targetHp;
+          if (this.audio) {
+            if (msg.isBlocked) this.audio.playPunchBlocked();
+            else this.audio.playPunch(true);
+          }
+        }
+        this.updateCombatHUD();
+      }
+    });
+
+    this.multiplayer.on('boxing_ko', (msg) => {
+      if (this.activeGame === 'boxing' && this.gameSession) {
+        this.gameSession.isFinished = true;
+        const isWinner = msg.winnerId === this.multiplayer.playerId;
+        this.combatHud.classList.add('hidden');
+        this.activeGame = null;
+        this.gameSession = null;
+
+        const modal = this.resultsModal;
+        modal.querySelector('#resEyebrow').textContent = isWinner ? '1v1 KNOCKOUT VICTORY!' : 'KNOCKED OUT!';
+        modal.querySelector('#resTitle').textContent = isWinner ? 'CHAMPION' : 'DEFEATED';
+        modal.querySelector('#resStats').innerHTML = `
+          <div>Winner: <strong>${msg.winnerName}</strong></div>
+          <div style="color: #ffaa00; margin-top: 6px;">${isWinner ? 'Rewards: +180 Coins · +300 XP' : 'Consolation: +40 Coins · +80 XP'}</div>
+        `;
+        modal.classList.remove('hidden');
+        if (this.audio) this.audio.playLevelUp();
+      }
+    });
+
+    this.multiplayer.on('boxing_forfeit', (msg) => {
+      if (this.activeGame === 'boxing') {
+        this.showToast(msg.message || 'Opponent left the ring.');
+        this.forfeitActiveGame();
+      }
+    });
+
+    // 3. Arcade Arena
+    this.multiplayer.on('arcade_scoreboard', (players) => {
+      if (this.activeGame === 'arcade') {
+        const top = players.slice(0, 3).map((p) => `${p.username}: ${p.score}`).join(' · ');
+        const modeTitle = document.getElementById('combatModeTitle');
+        if (modeTitle) modeTitle.textContent = `ARCADE ARENA · ${top || 'FFA'}`;
+      }
+    });
+
+    this.multiplayer.on('arcade_frag', (msg) => {
+      if (this.activeGame === 'arcade') {
+        this.showToast(`💥 ${msg.killerName} fragged ${msg.victimName}!`);
+        if (msg.killerId === this.multiplayer.playerId) {
+          if (this.gameSession) this.gameSession.score += 100;
+          if (this.audio) this.audio.playRewardSound();
+        }
+      }
+    });
+
+    this.multiplayer.on('arcade_respawn', (msg) => {
+      if (this.activeGame === 'arcade' && this.playerRoot) {
+        this.playerRoot.position.set(msg.x, 0.1, msg.z);
+        if (this.gameSession) this.gameSession.playerHp = 100;
+        this.updateCombatHUD();
+        this.showToast('Respawned in Arena!');
+      }
+    });
   }
 
   createUIOverlay() {
@@ -198,6 +363,10 @@ export class MinigameManager {
     document.getElementById('mgSub').textContent = 'LAP 1/2 · GET READY!';
 
     this.showCheckpointMarker(this.gameSession.checkpoints[1]);
+
+    if (this.multiplayer?.isConnected) {
+      this.multiplayer.joinRace();
+    }
   }
 
   showCheckpointMarker(cp) {
@@ -332,7 +501,10 @@ export class MinigameManager {
     this.updateCombatHUD();
 
     if (this.audio) this.audio.playCountdownBeep(true);
-    this.showToast('🥊 Boxing Match Started! [L-CLICK] Punch · [R-CLICK / F] Block');
+    this.playerRoot = playerRoot;
+    if (this.multiplayer?.isConnected) {
+      this.multiplayer.enterBoxingRing();
+    }
   }
 
   // ==========================================
@@ -386,7 +558,10 @@ export class MinigameManager {
     document.getElementById('combatModeTitle').textContent = 'ARCADE ARENA · WAVE 1';
     document.getElementById('combatOpponentName').textContent = 'CYBER DRONES';
     this.updateCombatHUD();
-    this.showToast('👾 Arcade Arena Active! Clear all training bots!');
+    this.playerRoot = playerRoot;
+    if (this.multiplayer?.isConnected) {
+      this.multiplayer.joinArcadeArena();
+    }
   }
 
   // ==========================================
@@ -548,6 +723,9 @@ export class MinigameManager {
     };
 
     if (this.audio) this.audio.startDroneTone();
+    this.overlay.classList.remove('hidden');
+    document.getElementById('mgTitle').textContent = 'CYBER DRONE CIRCUIT';
+    document.getElementById('mgSub').textContent = `RING 1/${rings.length} · TIME TRIAL`;
     this.droneHud.classList.remove('hidden');
     this.showDroneRingMarker(rings[0]);
     this.showToast('🚀 FPV Drone Circuit Active! Fly through all glowing rings!');
@@ -565,7 +743,7 @@ export class MinigameManager {
   // ==========================================
   // INPUT HANDLERS
   // ==========================================
-  handleCombatPunch() {
+  handleCombatPunch(playerRoot) {
     if (!this.gameSession || (this.gameSession.type !== 'boxing' && this.gameSession.type !== 'arcade')) return;
     const s = this.gameSession;
     if (s.isFinished || s.punchCooldown > 0 || s.playerStamina < 12) return;
@@ -574,11 +752,30 @@ export class MinigameManager {
     s.playerStamina = Math.max(0, s.playerStamina - 12);
 
     if (s.type === 'boxing') {
-      const opp = s.opponent;
-      const dist = opp.position.distanceTo(opp.parent?.position || opp.position); // dist check
+      if (s.isMultiplayer && this.multiplayer?.isConnected) {
+        this.multiplayer.sendBoxingAction('punch');
+        return;
+      }
 
-      // Hit detection against opponent
-      if (s.opponentHp > 0) {
+      const pRoot = playerRoot || this.playerRoot;
+      if (!pRoot) return;
+      const opp = s.opponent;
+      const dx = opp.position.x - pRoot.position.x;
+      const dz = opp.position.z - pRoot.position.z;
+      const dist = Math.hypot(dx, dz);
+
+      // Attack distance threshold: punch connects within 2.2m
+      const MAX_PUNCH_DISTANCE = 2.2;
+
+      // Facing orientation check: player must face the opponent
+      const forwardX = -Math.sin(pRoot.rotation.y);
+      const forwardZ = -Math.cos(pRoot.rotation.y);
+      const toOppX = dx / Math.max(0.01, dist);
+      const toOppZ = dz / Math.max(0.01, dist);
+      const dot = forwardX * toOppX + forwardZ * toOppZ;
+      const isFacing = dot > 0.15; // within ~80 deg cone
+
+      if (dist <= MAX_PUNCH_DISTANCE && isFacing && s.opponentHp > 0) {
         const isBlocked = s.opponentState === 'guard';
         const dmg = isBlocked ? 5 : 18;
         s.opponentHp = Math.max(0, s.opponentHp - dmg);
@@ -587,31 +784,41 @@ export class MinigameManager {
           if (this.audio) this.audio.playPunchBlocked();
         } else {
           if (this.audio) this.audio.playPunch(true);
-          // Flinch opponent
-          opp.position.z += 0.25;
+          // Flinch opponent backwards away from player
+          opp.position.x += toOppX * 0.2;
+          opp.position.z += toOppZ * 0.2;
         }
 
         // Knockout check
         if (s.opponentHp <= 0) {
           this.knockoutOpponent();
         }
+      } else {
+        // Miss whoosh sound
+        if (this.audio) this.audio.playPunch(false);
       }
     } else if (s.type === 'arcade') {
-      // Hit detection against arcade bots
+      const pRoot = playerRoot || this.playerRoot;
       let hitAny = false;
       for (const bot of s.bots) {
         if (!bot.isDead && bot.hp > 0) {
-          bot.hp -= 25;
-          hitAny = true;
-          if (this.audio) this.audio.playPunch(true);
-          if (bot.hp <= 0) {
-            bot.isDead = true;
-            this.scene.remove(bot.group);
-            s.score += 150;
-            if (this.audio) this.audio.playRewardSound();
+          const d = pRoot ? pRoot.position.distanceTo(bot.group.position) : 1.5;
+          if (d <= 2.5) {
+            bot.hp -= 25;
+            hitAny = true;
+            if (this.audio) this.audio.playPunch(true);
+            if (bot.hp <= 0) {
+              bot.isDead = true;
+              this.scene.remove(bot.group);
+              s.score += 150;
+              if (this.audio) this.audio.playRewardSound();
+            }
+            break;
           }
-          break;
         }
+      }
+      if (!hitAny && this.audio) {
+        this.audio.playPunch(false);
       }
       if (s.bots.every((b) => b.isDead)) {
         this.finishArcade();
@@ -621,9 +828,63 @@ export class MinigameManager {
     this.updateCombatHUD();
   }
 
+  forfeitActiveGame(playerRoot, vehicleManager, character) {
+    if (!this.activeGame && !this.gameSession) return;
+    const game = this.activeGame;
+    const s = this.gameSession;
+
+    if (game === 'racing') {
+      if (this.cpMesh) { this.scene.remove(this.cpMesh); this.cpMesh = null; }
+      if (s?.car && vehicleManager) {
+        vehicleManager.exitVehicle(playerRoot, character);
+        const idx = vehicleManager.vehicles.indexOf(s.car);
+        if (idx !== -1) vehicleManager.vehicles.splice(idx, 1);
+        this.scene.remove(s.car.root);
+      }
+      this.overlay.classList.add('hidden');
+    } else if (game === 'parkour') {
+      this.overlay.classList.add('hidden');
+      if (playerRoot) playerRoot.position.set(135, 0, 160);
+    } else if (game === 'fishing') {
+      this.overlay.classList.add('hidden');
+    } else if (game === 'boxing') {
+      this.combatHud.classList.add('hidden');
+      if (s?.opponent) this.scene.remove(s.opponent);
+      if (playerRoot) playerRoot.position.set(-165, 0, -172);
+    } else if (game === 'arcade') {
+      this.combatHud.classList.add('hidden');
+      if (s?.bots) s.bots.forEach((b) => this.scene.remove(b.group));
+    } else if (game === 'bowling') {
+      this.bowlingHud.classList.add('hidden');
+      if (s?.ball) this.scene.remove(s.ball);
+      if (s?.pins) s.pins.forEach((p) => this.scene.remove(p.group));
+    } else if (game === 'drone') {
+      this.droneHud.classList.add('hidden');
+      this.overlay.classList.add('hidden');
+      if (this.audio) this.audio.stopDroneTone();
+      if (this.droneRingMesh) { this.scene.remove(this.droneRingMesh); this.droneRingMesh = null; }
+      if (s?.drone) this.scene.remove(s.drone);
+    }
+
+    if (s?.type === 'boxing' && this.multiplayer?.isConnected) {
+      this.multiplayer.leaveBoxingRing();
+    } else if (s?.type === 'arcade' && this.multiplayer?.isConnected) {
+      this.multiplayer.leaveArcadeArena();
+    }
+
+    this.activeGame = null;
+    this.gameSession = null;
+    if (character) character.setFirstPersonView(false);
+    this.showToast('Mini-game exited.');
+    if (this.audio) this.audio.playUIClick();
+  }
+
   handleCombatBlock(isBlocking) {
     if (!this.gameSession || (this.gameSession.type !== 'boxing' && this.gameSession.type !== 'arcade')) return;
     this.gameSession.playerBlocking = isBlocking;
+    if (this.gameSession.isMultiplayer && this.multiplayer?.isConnected) {
+      this.multiplayer.sendBoxingAction('block', isBlocking);
+    }
   }
 
   handleBowlingInput(code, isDown) {
@@ -770,6 +1031,9 @@ export class MinigameManager {
       if (dist < targetCp.radius) {
         if (this.audio) this.audio.playRewardSound();
         s.currentCheckpoint += 1;
+        if (this.multiplayer?.isConnected) {
+          this.multiplayer.sendRaceCheckpoint(s.currentCheckpoint, s.currentLap);
+        }
         if (s.currentCheckpoint >= s.checkpoints.length) {
           s.currentCheckpoint = 0;
           s.currentLap += 1;
@@ -1051,6 +1315,7 @@ export class MinigameManager {
 
   finishDroneRace() {
     this.droneHud.classList.add('hidden');
+    this.overlay.classList.add('hidden');
     if (this.audio) this.audio.stopDroneTone();
     if (this.droneRingMesh) {
       this.scene.remove(this.droneRingMesh);
@@ -1135,7 +1400,9 @@ export class MinigameManager {
     this.activeGame = null;
     this.gameSession = null;
 
-    if (this.multiplayer) {
+    if (this.multiplayer?.isConnected) {
+      this.multiplayer.sendRaceFinishLine(timeMs);
+    } else if (this.multiplayer) {
       this.multiplayer.reportRaceFinish(timeMs, 1);
     }
 

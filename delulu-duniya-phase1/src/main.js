@@ -12,6 +12,9 @@ import { RemotePlayerManager } from './multiplayer/RemotePlayerManager.js';
 import { MultiplayerClient } from './multiplayer/MultiplayerClient.js';
 import { MinigameManager } from './minigames/MinigameManager.js';
 import { UIManager } from './ui/UIManager.js';
+import { TrafficManager } from './world/TrafficManager.js';
+import { PedestrianManager } from './world/PedestrianManager.js';
+import { InteriorManager } from './world/InteriorManager.js';
 
 const $ = (id) => document.getElementById(id);
 const container = $('game');
@@ -60,6 +63,13 @@ const buildingMeshes = cityManager.buildingMeshes;
 // 5. Vehicles Subsystem
 const vehicleManager = new VehicleManager(scene, buildingColliders, cityManager.vehicleSpawns);
 
+// Traffic & Pedestrians Subsystems
+const trafficManager = new TrafficManager(scene, buildingColliders);
+const pedestrianManager = new PedestrianManager(scene, buildingColliders);
+
+// Walkable Interiors & Doorway Transition Subsystem
+const interiorManager = new InteriorManager(scene, buildingColliders, showToast, audioManager);
+
 // 6. Multiplayer & Remote Players
 const remotePlayerManager = new RemotePlayerManager(scene);
 
@@ -100,7 +110,12 @@ const character = new PlayerCharacter(player, {
   onStatus: createCharacterLoadingUI((msg) => showToast(msg)),
 });
 if (import.meta.env?.DEV) window.__character = character;
-character.load();
+character.load().then((result) => {
+  if (result === 'glb') {
+    const asset = character.getBaseAsset();
+    remotePlayerManager.setBaseModel(asset.model, asset.clips, asset.config);
+  }
+});
 
 // 9. Minimap
 const minimap = new Minimap($('hud').querySelector('.mini-map'), $('hud').querySelector('.map-label'));
@@ -226,6 +241,11 @@ function updateHUD() {
     $('cameraToggle').textContent = cameraMode === 'third' ? 'THIRD PERSON' : 'FIRST PERSON';
   }
   $('crosshair').classList.toggle('visible', cameraMode === 'first' && pointerLocked && !isDriving);
+  const nearDoor = interiorManager ? interiorManager.getNearestDoor(player.position) : null;
+  if (nearDoor) {
+    $('bottomHint').textContent = `[E] ${nearDoor.type === 'enter' ? 'ENTER' : 'EXIT'} ${nearDoor.venue.toUpperCase()}`;
+    return;
+  }
   $('bottomHint').textContent = pointerLocked
     ? isDriving ? 'Driving · Press V for camera · E to exit · H for horn' : 'Explore the city · Press V for camera · G for Garage'
     : 'Click the world to capture mouse · Explore the city';
@@ -253,7 +273,7 @@ renderer.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
 renderer.domElement.addEventListener('mousedown', (e) => {
   if (pointerLocked && minigameManager.activeGame) {
     if (e.button === 0) {
-      minigameManager.handleCombatPunch();
+      minigameManager.handleCombatPunch(player);
     } else if (e.button === 2) {
       minigameManager.handleCombatBlock(true);
     }
@@ -282,7 +302,12 @@ document.addEventListener('mousemove', (e) => {
 
 // Key bindings
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Escape') return;
+  if (e.code === 'Escape') {
+    if (minigameManager.activeGame) {
+      minigameManager.forfeitActiveGame(player, vehicleManager, character);
+    }
+    return;
+  }
   if (document.activeElement?.tagName === 'INPUT') return;
   keysDown.add(e.code);
 
@@ -337,6 +362,13 @@ function handleInteract() {
       showToast('Exited vehicle');
       updateHUD();
     }
+    return;
+  }
+
+  // Check interior venue doorway (Enter / Exit)
+  const door = interiorManager ? interiorManager.getNearestDoor(player.position) : null;
+  if (door) {
+    interiorManager.teleport(door, player, () => updateHUD());
     return;
   }
 
@@ -502,7 +534,12 @@ function animate() {
   }
 
   dayNightCycle.update(dt);
-  remotePlayerManager.update(dt);
+  if (vehicleManager.activeVehicle) {
+    vehicleManager.activeVehicle.setHeadlights(dayNightCycle.isNighttime || true);
+  }
+  trafficManager.update(dt, player.position, vehicleManager.vehicles);
+  pedestrianManager.update(dt, player.position, vehicleManager.vehicles);
+  remotePlayerManager.update(dt, player.position);
   minigameManager.update(dt, player, vehicleManager, keysDown);
   updateCamera(dt);
 

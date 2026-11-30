@@ -175,13 +175,94 @@ async function runTests() {
     throw new Error('Drone racing reward failed');
   }
 
-  // 9. Disconnection
+  // 9. Synchronized Multiplayer Street Racing (Grid, Checkpoints, Placement)
+  cA.ws.send(JSON.stringify({ type: 'race_join' }));
+  cB.ws.send(JSON.stringify({ type: 'race_join' }));
+  await new Promise((r) => setTimeout(r, 150));
+
+  const lobbyA = cA.messages.find((m) => m.type === 'race_lobby_update' && m.racers.length >= 2);
+  if (!lobbyA) throw new Error('Multiplayer race lobby update failed');
+  console.log(`[TEST 9] Multiplayer Race Lobby: PASS (${lobbyA.racers.length} racers in starting grid)`);
+
+  // Racer A crosses checkpoint 1, Lap 1
+  cA.ws.send(JSON.stringify({ type: 'race_checkpoint', checkpoint: 1, lap: 1 }));
+  await new Promise((r) => setTimeout(r, 100));
+  const lbB = cB.messages.find((m) => m.type === 'race_leaderboard');
+  if (!lbB) throw new Error('Race leaderboard sync failed');
+  console.log('[TEST 10] Real-Time Checkpoint Sync: PASS');
+
+  // Racer A finishes 1st, Racer B finishes 2nd
+  cA.ws.send(JSON.stringify({ type: 'race_finish_line', totalTimeMs: 45200 }));
+  cB.ws.send(JSON.stringify({ type: 'race_finish_line', totalTimeMs: 47100 }));
+  await new Promise((r) => setTimeout(r, 150));
+
+  const finishA = cA.messages.find((m) => m.type === 'race_finish_result' && m.position === 1);
+  const finishB = cB.messages.find((m) => m.type === 'race_finish_result' && m.position === 2);
+  if (finishA && finishB) {
+    console.log(`[TEST 11] Multi-Car Race Finish Order & Placement Rewards: PASS (1st: +${finishA.coins} Coins, 2nd: +${finishB.coins} Coins)`);
+  } else {
+    throw new Error('Multiplayer race finish order failed');
+  }
+
+  // 12. Multiplayer 1v1 Boxing Ring Bout
+  // Move both fighters into boxing ring at (-165, 0.88, -165)
+  cA.ws.send(JSON.stringify({ type: 'player_move', x: -165, y: 0.88, z: -165.5, yaw: 0, speed: 0 }));
+  cB.ws.send(JSON.stringify({ type: 'player_move', x: -165, y: 0.88, z: -164.5, yaw: Math.PI, speed: 0 }));
+  await new Promise((r) => setTimeout(r, 100));
+
+  cA.ws.send(JSON.stringify({ type: 'boxing_enter_ring' }));
+  cB.ws.send(JSON.stringify({ type: 'boxing_enter_ring' }));
+  await new Promise((r) => setTimeout(r, 150));
+
+  const boutStart = cA.messages.find((m) => m.type === 'boxing_match_start');
+  if (!boutStart) throw new Error('1v1 Boxing match start failed');
+  console.log(`[TEST 12] 1v1 Boxing Ring Match Start: PASS (${boutStart.fighterA.username} vs ${boutStart.fighterB.username})`);
+
+  // Fighter A punches Fighter B
+  cA.ws.send(JSON.stringify({ type: 'boxing_action', action: 'punch' }));
+  await new Promise((r) => setTimeout(r, 100));
+  const punchHitB = cB.messages.find((m) => m.type === 'boxing_damage' && m.attackerId === 'player_101');
+  if (!punchHitB || punchHitB.targetHp !== 82) throw new Error('Boxing punch damage failed');
+  console.log(`[TEST 13] Boxing Punch Hit & Damage Sync: PASS (Damage: ${punchHitB.damage}, Target HP: ${punchHitB.targetHp})`);
+
+  // Fighter B blocks, Fighter A punches again -> reduced damage
+  cB.ws.send(JSON.stringify({ type: 'boxing_action', action: 'block', blocking: true }));
+  await new Promise((r) => setTimeout(r, 50));
+  cA.ws.send(JSON.stringify({ type: 'boxing_action', action: 'punch' }));
+  await new Promise((r) => setTimeout(r, 100));
+  const blockedHit = cB.messages.filter((m) => m.type === 'boxing_damage')[1];
+  if (!blockedHit || !blockedHit.isBlocked || blockedHit.damage !== 4) throw new Error('Boxing block reduction failed');
+  console.log(`[TEST 14] Boxing Block Mitigation: PASS (Blocked Damage: ${blockedHit.damage})`);
+
+  // 15. Multiplayer Arcade Arena FFA
+  cB.ws.send(JSON.stringify({ type: 'player_move', x: -115, y: 0.1, z: -107, yaw: 0, speed: 0 }));
+  cC.ws.send(JSON.stringify({ type: 'player_move', x: -116, y: 0.1, z: -107, yaw: 0, speed: 0 }));
+  await new Promise((r) => setTimeout(r, 100));
+
+  cB.ws.send(JSON.stringify({ type: 'arcade_join' }));
+  cC.ws.send(JSON.stringify({ type: 'arcade_join' }));
+  await new Promise((r) => setTimeout(r, 150));
+
+  const allBoards = cB.messages.filter((m) => m.type === 'arcade_scoreboard');
+  const latestBoard = allBoards[allBoards.length - 1];
+  if (!latestBoard || latestBoard.players.length < 2) throw new Error('Arcade scoreboard sync failed');
+  console.log(`[TEST 15] Arcade Arena FFA Scoreboard: PASS (${latestBoard.players.length} contenders in arena)`);
+
+  // Contender B attacks Contender C in arena
+  cB.ws.send(JSON.stringify({ type: 'arcade_attack', targetId: 'player_103' }));
+  await new Promise((r) => setTimeout(r, 100));
+  const boardAfterAttack = cB.messages.filter((m) => m.type === 'arcade_scoreboard').pop();
+  const cInBoard = boardAfterAttack.players.find((p) => p.id === 'player_103');
+  if (!cInBoard || cInBoard.hp !== 75) throw new Error('Arcade attack sync failed');
+  console.log(`[TEST 16] Arcade Attack & Contender HP Sync: PASS (Contender C HP: ${cInBoard.hp})`);
+
+  // 17. Disconnection
   cA.ws.close();
   await new Promise((r) => setTimeout(r, 150));
 
   const leftB = cB.messages.find((m) => m.type === 'player_left' && m.playerId === 'player_101');
   if (leftB) {
-    console.log('[TEST 9] Player Disconnect & Room Cleanup: PASS');
+    console.log('[TEST 17] Player Disconnect & Room Cleanup: PASS');
   } else {
     throw new Error('Player disconnect notification failed');
   }
@@ -192,7 +273,7 @@ async function runTests() {
   worldRoom.destroy();
   server.close();
 
-  console.log('\n>>> ALL 9 MULTIPLAYER E2E TESTS PASSED WITH 100% SUCCESS! <<<');
+  console.log('\n>>> ALL 17 MULTIPLAYER E2E TESTS PASSED WITH 100% SUCCESS! <<<');
   process.exit(0);
 }
 

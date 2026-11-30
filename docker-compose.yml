@@ -1,0 +1,58 @@
+version: '3.8'
+
+services:
+  # DELULU DUNIYA — Game Server (WebSocket + HTTP + Client Hosting)
+  game-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: delulu-game-server
+    restart: unless-stopped
+    ports:
+      - "${PORT:-2567}:2567"
+    environment:
+      - NODE_ENV=production
+      - PORT=2567
+      - HOST=0.0.0.0
+      - DATABASE_URL=postgres://${POSTGRES_USER:-delulu_user}:${POSTGRES_PASSWORD:-delulu_secure_pass}@postgres:5432/${POSTGRES_DB:-delulu_duniya}
+      - DATABASE_SSL=false
+    volumes:
+      - delulu-data:/app/server/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - delulu-network
+
+  # PostgreSQL Database (Production Persistence)
+  postgres:
+    image: postgres:16-alpine
+    container_name: delulu-postgres
+    restart: unless-stopped
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-delulu_user}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-delulu_secure_pass}
+      - POSTGRES_DB=${POSTGRES_DB:-delulu_duniya}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./server/src/storage/schema.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-delulu_user} -d ${POSTGRES_DB:-delulu_duniya}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - delulu-network
+
+volumes:
+  delulu-data:
+    name: delulu-game-data
+  pgdata:
+    name: delulu-pgdata
+
+networks:
+  delulu-network:
+    name: delulu-network
+    driver: bridge

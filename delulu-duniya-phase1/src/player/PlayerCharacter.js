@@ -107,6 +107,17 @@ export class PlayerCharacter {
 
     this.mixer = new THREE.AnimationMixer(model);
     this.controller = new AnimationController(this.mixer, clipMap, cfg);
+    this.clips = clips;
+    this.clipMap = clipMap;
+  }
+
+  getBaseAsset() {
+    return {
+      model: this.model,
+      clips: this.clips,
+      clipMap: this.clipMap,
+      config: this.config,
+    };
   }
 
   update(dt, input) {

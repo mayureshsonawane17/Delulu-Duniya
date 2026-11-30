@@ -37,8 +37,8 @@
       "id": "p_8y0ibcx",
       "username": "CookedGamer_ibcx",
       "level": 2,
-      "xp": 50,
-      "coins": 880,
+      "xp": 350,
+      "coins": 1060,
       "inventory": [
         "hoodie_default",
         "pants_default",
@@ -62,7 +62,7 @@
         "districtsExplored": [
           "downtown"
         ],
-        "boxingWins": 1
+        "boxingWins": 2
       },
       "lastDailyClaim": 0,
       "createdAt": 1795853547633

@@ -72,7 +72,7 @@ def build_materials():
 # ==============================================================================
 # 3. CHARACTER MESH GENERATION (STYLIZED URBAN AVATAR, ~1.78m TALL, FACING -Y)
 # ==============================================================================
-def add_part(bm_list, prim_type, location, scale, rotation=(0, 0, 0), mat_idx=0, segments=16, rings=12):
+def add_part(bm_list, prim_type, location, scale, rotation=(0, 0, 0), mat_idx=0, segments=16, rings=12, mat_list=None):
     mesh = bpy.data.meshes.new("tmp")
     bm = bmesh.new()
 
@@ -107,6 +107,9 @@ def add_part(bm_list, prim_type, location, scale, rotation=(0, 0, 0), mat_idx=0,
     bm.to_mesh(mesh)
     bm.free()
     obj = bpy.data.objects.new("Part", mesh)
+    if mat_list:
+        for m in mat_list:
+            obj.data.materials.append(m)
     bpy.context.collection.objects.link(obj)
     bm_list.append(obj)
     return obj

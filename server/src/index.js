@@ -1,12 +1,16 @@
 import http from 'http';
 import express from 'express';
 import cors from 'cors';
+import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { WebSocketServer } from 'ws';
 import { DevJsonStorage } from './storage/DevJsonStorage.js';
 import { PostgresStorage } from './storage/PostgresStorage.js';
 import { WorldRoom } from './rooms/WorldRoom.js';
 import { COSMETIC_SHOP } from '../../shared/src/constants.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.use(cors());
 app.use(express.json());
@@ -15,19 +19,30 @@ const PORT = process.env.PORT || 2567;
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server });
 
-// Storage: Auto-detects PostgreSQL (DATABASE_URL) or falls back to DevJsonStorage
+// Storage: Auto-detects PostgreSQL (DATABASE_URL) with retry, or falls back to DevJsonStorage
 let storage;
 let storageType = 'DEV JSON (data/delulu_db.json)';
 
 if (process.env.DATABASE_URL) {
-  try {
-    const pgStorage = new PostgresStorage(process.env.DATABASE_URL);
-    await pgStorage.init();
-    storage = pgStorage;
-    storageType = 'Live PostgreSQL (DATABASE_URL)';
-    console.log('[Server] Initialized with live PostgreSQL storage.');
-  } catch (err) {
-    console.warn('[Server] PostgreSQL connection failed, falling back to DevJsonStorage:', err.message);
+  let connected = false;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      console.log(`[Server] Connecting to PostgreSQL (Attempt ${attempt}/3)...`);
+      const pgStorage = new PostgresStorage(process.env.DATABASE_URL);
+      await pgStorage.init();
+      storage = pgStorage;
+      storageType = 'Live PostgreSQL (DATABASE_URL)';
+      connected = true;
+      console.log('[Server] Initialized with live PostgreSQL storage.');
+      break;
+    } catch (err) {
+      console.warn(`[Server] PostgreSQL attempt ${attempt} failed: ${err.message}`);
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 2000));
+    }
+  }
+
+  if (!connected) {
+    console.warn('[Server] PostgreSQL unreachable, falling back to DevJsonStorage.');
     storage = new DevJsonStorage();
   }
 } else {
@@ -57,6 +72,16 @@ app.get('/api/leaderboard', (req, res) => {
 app.get('/api/shop', (req, res) => {
   res.json(COSMETIC_SHOP);
 });
+
+// Production Client Static Serving
+const clientDistPath = path.resolve(__dirname, '../../delulu-duniya-phase1/dist');
+if (fs.existsSync(clientDistPath)) {
+  app.use(express.static(clientDistPath));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path === '/health') return next();
+    res.sendFile(path.join(clientDistPath, 'index.html'));
+  });
+}
 
 // WebSocket connection handling
 wss.on('connection', (ws, req) => {

@@ -52,13 +52,13 @@ Open **`http://localhost:5173`** in your browser.
 | **Right Click** / <kbd>F</kbd> | Guard / Block incoming strikes (reduces damage by 75%) |
 | <kbd>Left Shift</kbd> | Sprint on foot / Drone descend |
 | <kbd>Space</kbd> | Jump on foot / Handbrake drift in vehicle / Drone ascend / Bowling power charge |
-| <kbd>E</kbd> | **Interact** (Enter/exit vehicles, join mini-games) |
-| <kbd>V</kbd> | Switch camera (1st / 3rd person on foot; Chase / Hood / Far in vehicle) |
+| <kbd>E</kbd> | **Interact** (Enter/exit vehicles, join mini-games, enter/exit venue doors) |
+| <kbd>V</kbd> | Switch camera (1st / 3rd person on foot; Chase / Cockpit / Far in vehicle) |
 | <kbd>G</kbd> | Open **Garage & Wardrobe Shop** |
 | <kbd>H</kbd> | Honk vehicle horn |
 | <kbd>Enter</kbd> | Open in-game chat box |
 | <kbd>F3</kbd> | Toggle debug overlay (FPS, draw calls, triangles, position) |
-| <kbd>Esc</kbd> | Release mouse pointer lock |
+| <kbd>Esc</kbd> | Forfeit/exit active mini-game / release mouse pointer lock |
 
 ---
 
@@ -92,6 +92,21 @@ Open **`http://localhost:5173`** in your browser.
 - **Street Football**: Enter the caged court in the Entertainment District. Dribble and kick the physics soccer ball into the goal nets.
 - **Parkour Rooftop Run**: Climb the obstacle pads in Emerald Park. Navigate elevated beams and jump pads to reach the final gold rooftop pad.
 - **Lake Fishing**: Head to the wooden pier at the lake. Cast your line and reel in rare cyber fish.
+
+---
+
+## Docker & Container Deployment
+
+To launch the entire production stack (Vite Client + WebSocket Game Server + PostgreSQL Database) in Docker:
+
+```bash
+docker compose up --build
+```
+
+- **Game Application**: Accessible at `http://localhost:2567`
+- **PostgreSQL Database**: Accessible on port `5432`
+- **Data Persistence**: Backed by named volumes `delulu-game-data` and `delulu-pgdata`.
+- **Offline / Fallback Mode**: If PostgreSQL is not running, the server seamlessly runs using local DEV JSON persistence (`server/data/delulu_db.json`).
 
 ---
 
