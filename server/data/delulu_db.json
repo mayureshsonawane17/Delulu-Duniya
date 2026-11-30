@@ -1,5 +1,73 @@
 {
-  "players": {},
+  "players": {
+    "p_cwenvyb": {
+      "id": "p_cwenvyb",
+      "username": "CookedGamer_nvyb",
+      "level": 1,
+      "xp": 0,
+      "coins": 500,
+      "inventory": [
+        "hoodie_default",
+        "pants_default",
+        "sneaker_default"
+      ],
+      "customization": {
+        "hoodieColor": "#1a1c24",
+        "accentColor": "#0df0d6",
+        "pantsColor": "#2b3038",
+        "sneakerColor": "#f1f1f1",
+        "hairColor": "#111111",
+        "skinColor": "#c99a79",
+        "carColor": "#d90429"
+      },
+      "stats": {
+        "racesWon": 0,
+        "racesPlayed": 0,
+        "parkourCompletions": 0,
+        "bestParkourTime": 0,
+        "goalsScored": 0,
+        "districtsExplored": [
+          "downtown"
+        ]
+      },
+      "lastDailyClaim": 0,
+      "createdAt": 1795769711263
+    },
+    "p_8y0ibcx": {
+      "id": "p_8y0ibcx",
+      "username": "CookedGamer_ibcx",
+      "level": 2,
+      "xp": 50,
+      "coins": 880,
+      "inventory": [
+        "hoodie_default",
+        "pants_default",
+        "sneaker_default"
+      ],
+      "customization": {
+        "hoodieColor": "#1a1c24",
+        "accentColor": "#0df0d6",
+        "pantsColor": "#2b3038",
+        "sneakerColor": "#f1f1f1",
+        "hairColor": "#111111",
+        "skinColor": "#c99a79",
+        "carColor": "#d90429"
+      },
+      "stats": {
+        "racesWon": 0,
+        "racesPlayed": 0,
+        "parkourCompletions": 0,
+        "bestParkourTime": 0,
+        "goalsScored": 0,
+        "districtsExplored": [
+          "downtown"
+        ],
+        "boxingWins": 1
+      },
+      "lastDailyClaim": 0,
+      "createdAt": 1795853547633
+    }
+  },
   "matchHistory": [],
   "leaderboards": {
     "racing": [],
